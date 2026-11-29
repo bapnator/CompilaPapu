@@ -1,0 +1,17 @@
+// Tema del nivel 1
+titulo = "Bosque Encantado"
+tempo = 140
+compas = 4/4
+escala = do mayor
+
+voz melodia cuadrada {
+    mf 1:8 3:8 5:4 1^:4 5:4 |
+    6:4 5:4 3:2 |
+    repetir x2 {
+        [1, 3, 5]:2 0:4 1^:4 |
+    }
+}
+
+voz bajo_1 triangular {
+    p 1_:2 5_:2 | 4_:2 5_:2 |
+}

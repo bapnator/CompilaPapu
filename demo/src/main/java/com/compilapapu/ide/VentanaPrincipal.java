@@ -1,5 +1,9 @@
 package com.compilapapu.ide;
 
+import com.compilapapu.errores.ErrorCompilacion;
+import com.compilapapu.lexico.AnalizadorLexico;
+import com.compilapapu.lexico.Token;
+
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFileChooser;
@@ -370,9 +374,20 @@ public class VentanaPrincipal extends JFrame {
         if (ed == null) return;
         salida.limpiar();
         salida.log("== Análisis léxico: " + ed.getTitulo().replace("*", "") + " ==");
-        // TODO: conectar con AnalizadorLexico cuando estén listos los autómatas.
-        salida.log("Pendiente de implementar.");
-        salida.mostrarConsola();
+
+        AnalizadorLexico lexico = new AnalizadorLexico(ed.getTexto()).analizar();
+        for (Token t : lexico.getTokens()) {
+            salida.agregarToken(t.lexema(), t.tipo().name(), t.linea(), t.columna());
+        }
+        for (ErrorCompilacion e : lexico.getErrores()) {
+            salida.agregarError(e.fase(), e.linea(), e.columna(), e.mensaje());
+            salida.log(e.toString());
+        }
+
+        int nErrores = lexico.getErrores().size();
+        salida.log(lexico.getTokens().size() + " tokens reconocidos, " + nErrores + " error(es) léxico(s).");
+        if (nErrores > 0) salida.mostrarErrores();
+        else salida.mostrarTokens();
     }
 
     private void analisisSintactico() {
