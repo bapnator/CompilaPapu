@@ -1,0 +1,397 @@
+package com.compilapapu.ide;
+
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JFileChooser;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
+import javax.swing.JToolBar;
+import javax.swing.KeyStroke;
+import javax.swing.WindowConstants;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import java.awt.BorderLayout;
+import java.awt.FlowLayout;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
+/**
+ * Ventana principal del IDE:
+ *  - izquierda: explorador de archivos
+ *  - centro: editor con pestañas
+ *  - abajo: tokens / errores / consola
+ */
+public class VentanaPrincipal extends JFrame {
+
+    public static final String EXTENSION = ".ritmo";
+    private static final String TITULO = "CompilaPapu IDE";
+
+    private final JTabbedPane pestanas = new JTabbedPane();
+    private final PanelSalida salida = new PanelSalida();
+    private final ExploradorArchivos explorador;
+    private final JLabel barraEstado = new JLabel(" ");
+    private int contadorSinTitulo = 1;
+
+    public VentanaPrincipal() {
+        super(TITULO);
+        setSize(1200, 800);
+        setLocationRelativeTo(null);
+        setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override public void windowClosing(WindowEvent e) { salir(); }
+        });
+
+        explorador = new ExploradorArchivos(carpetaInicial(), new ExploradorArchivos.Oyente() {
+            @Override public void abrirArchivo(File archivo) { abrir(archivo); }
+            @Override public void archivoRenombrado(File anterior, File nuevo) { renombrado(anterior, nuevo); }
+            @Override public void archivoEliminado(File archivo) { eliminado(archivo); }
+        });
+
+        salida.setAlSeleccionarError((linea, columna) -> {
+            PestanaEditor ed = editorActual();
+            if (ed != null) ed.irA(linea, columna);
+        });
+        pestanas.addChangeListener(e -> actualizarEstado());
+
+        setJMenuBar(crearMenu());
+        add(crearBarraHerramientas(), BorderLayout.NORTH);
+        add(crearAreaPrincipal(), BorderLayout.CENTER);
+        add(crearBarraEstado(), BorderLayout.SOUTH);
+
+        salida.log("Bienvenido a " + TITULO + ". Carpeta de trabajo: " + explorador.getRaiz().getAbsolutePath());
+    }
+
+    // ------------------------------------------------------------------ construcción de la interfaz
+
+    private static File carpetaInicial() {
+        File proyectos = new File(System.getProperty("user.dir"), "proyectos");
+        if (!proyectos.exists()) proyectos.mkdirs();
+        return proyectos;
+    }
+
+    private JMenuBar crearMenu() {
+        JMenuBar barra = new JMenuBar();
+
+        JMenu archivo = new JMenu("Archivo");
+        archivo.add(item("Nuevo", "control N", this::nuevo));
+        archivo.add(item("Abrir archivo...", "control O", this::abrirConDialogo));
+        archivo.add(item("Abrir carpeta...", "control shift O", this::abrirCarpeta));
+        archivo.addSeparator();
+        archivo.add(item("Guardar", "control S", () -> guardar(editorActual())));
+        archivo.add(item("Guardar como...", "control shift S", () -> guardarComo(editorActual())));
+        archivo.add(item("Guardar todo", null, this::guardarTodo));
+        archivo.addSeparator();
+        archivo.add(item("Cerrar pestaña", "control W", () -> cerrar(editorActual())));
+        archivo.add(item("Salir", null, this::salir));
+
+        JMenu editar = new JMenu("Editar");
+        editar.add(item("Deshacer", null, () -> { PestanaEditor e = editorActual(); if (e != null) e.deshacer(); }));
+        editar.add(item("Rehacer", null, () -> { PestanaEditor e = editorActual(); if (e != null) e.rehacer(); }));
+        editar.addSeparator();
+        editar.add(item("Cortar", null, () -> { PestanaEditor e = editorActual(); if (e != null) e.getArea().cut(); }));
+        editar.add(item("Copiar", null, () -> { PestanaEditor e = editorActual(); if (e != null) e.getArea().copy(); }));
+        editar.add(item("Pegar", null, () -> { PestanaEditor e = editorActual(); if (e != null) e.getArea().paste(); }));
+        editar.add(item("Seleccionar todo", null, () -> { PestanaEditor e = editorActual(); if (e != null) e.getArea().selectAll(); }));
+
+        JMenu compilar = new JMenu("Compilar");
+        compilar.add(item("Análisis léxico", "F5", this::analisisLexico));
+        compilar.add(item("Análisis sintáctico", "F6", this::analisisSintactico));
+        compilar.add(item("Análisis semántico", "F7", this::analisisSemantico));
+
+        JMenu ayuda = new JMenu("Ayuda");
+        ayuda.add(item("Acerca de", null, () -> JOptionPane.showMessageDialog(this,
+                TITULO + "\nCompilador para un lenguaje de caja de ritmos.\nMateria: Lenguajes y Autómatas",
+                "Acerca de", JOptionPane.INFORMATION_MESSAGE)));
+
+        barra.add(archivo);
+        barra.add(editar);
+        barra.add(compilar);
+        barra.add(ayuda);
+        return barra;
+    }
+
+    private JToolBar crearBarraHerramientas() {
+        JToolBar barra = new JToolBar();
+        barra.setFloatable(false);
+        barra.add(boton("Nuevo", this::nuevo));
+        barra.add(boton("Abrir", this::abrirConDialogo));
+        barra.add(boton("Guardar", () -> guardar(editorActual())));
+        barra.addSeparator();
+        barra.add(boton("Léxico", this::analisisLexico));
+        barra.add(boton("Sintáctico", this::analisisSintactico));
+        barra.add(boton("Semántico", this::analisisSemantico));
+        return barra;
+    }
+
+    private JSplitPane crearAreaPrincipal() {
+        JSplitPane editorYSalida = new JSplitPane(JSplitPane.VERTICAL_SPLIT, pestanas, salida);
+        editorYSalida.setResizeWeight(0.72);
+
+        JSplitPane principal = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, explorador, editorYSalida);
+        principal.setDividerLocation(240);
+        return principal;
+    }
+
+    private JPanel crearBarraEstado() {
+        JPanel panel = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 2));
+        panel.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, panel.getBackground().darker()));
+        panel.add(barraEstado);
+        return panel;
+    }
+
+    private static JMenuItem item(String texto, String atajo, Runnable accion) {
+        JMenuItem item = new JMenuItem(texto);
+        if (atajo != null) item.setAccelerator(KeyStroke.getKeyStroke(atajo));
+        item.addActionListener(e -> accion.run());
+        return item;
+    }
+
+    private static JButton boton(String texto, Runnable accion) {
+        JButton b = new JButton(texto);
+        b.setFocusable(false);
+        b.addActionListener(e -> accion.run());
+        return b;
+    }
+
+    // ------------------------------------------------------------------ pestañas
+
+    private PestanaEditor editorActual() {
+        return (PestanaEditor) pestanas.getSelectedComponent();
+    }
+
+    private PestanaEditor buscarAbierto(File archivo) {
+        for (int i = 0; i < pestanas.getTabCount(); i++) {
+            PestanaEditor ed = (PestanaEditor) pestanas.getComponentAt(i);
+            if (archivo.equals(ed.getArchivo())) return ed;
+        }
+        return null;
+    }
+
+    private void agregarPestana(PestanaEditor editor) {
+        pestanas.addTab(editor.getTitulo(), editor);
+        int indice = pestanas.indexOfComponent(editor);
+        pestanas.setTabComponentAt(indice, new TituloPestana(pestanas, editor, () -> cerrar(editor)));
+        pestanas.setToolTipTextAt(indice, editor.getArchivo() != null ? editor.getArchivo().getAbsolutePath() : null);
+        pestanas.setSelectedComponent(editor);
+        editor.getArea().addCaretListener(e -> actualizarEstado());
+        editor.getArea().requestFocusInWindow();
+    }
+
+    /** Refresca el título de la pestaña (asterisco de modificado) y la barra de estado. */
+    private void refrescarTitulo(PestanaEditor editor) {
+        int i = pestanas.indexOfComponent(editor);
+        if (i < 0) return;
+        pestanas.setTitleAt(i, editor.getTitulo());
+        if (pestanas.getTabComponentAt(i) instanceof TituloPestana t) t.actualizar();
+        pestanas.setToolTipTextAt(i, editor.getArchivo() != null ? editor.getArchivo().getAbsolutePath() : null);
+        actualizarEstado();
+    }
+
+    private void actualizarEstado() {
+        PestanaEditor ed = editorActual();
+        if (ed == null) {
+            barraEstado.setText(" ");
+            setTitle(TITULO);
+            return;
+        }
+        int[] pos = ed.posicionCursor();
+        String ruta = ed.getArchivo() != null ? ed.getArchivo().getAbsolutePath() : "(sin guardar)";
+        barraEstado.setText("Lín " + pos[0] + ", Col " + pos[1] + "    |    " + ruta);
+        setTitle(ed.getTitulo() + " - " + TITULO);
+    }
+
+    // ------------------------------------------------------------------ acciones de archivo
+
+    private void nuevo() {
+        String nombre = "sin_titulo_" + (contadorSinTitulo++) + EXTENSION;
+        PestanaEditor[] ref = new PestanaEditor[1];
+        ref[0] = new PestanaEditor(null, nombre, "", () -> refrescarTitulo(ref[0]));
+        agregarPestana(ref[0]);
+    }
+
+    private void abrir(File archivo) {
+        PestanaEditor yaAbierto = buscarAbierto(archivo);
+        if (yaAbierto != null) {
+            pestanas.setSelectedComponent(yaAbierto);
+            return;
+        }
+        try {
+            String contenido = Files.readString(archivo.toPath(), StandardCharsets.UTF_8);
+            PestanaEditor[] ref = new PestanaEditor[1];
+            ref[0] = new PestanaEditor(archivo, archivo.getName(), contenido, () -> refrescarTitulo(ref[0]));
+            agregarPestana(ref[0]);
+            salida.log("Abierto: " + archivo.getAbsolutePath());
+        } catch (IOException e) {
+            error("No se pudo abrir el archivo:\n" + e.getMessage());
+        }
+    }
+
+    private void abrirConDialogo() {
+        JFileChooser selector = crearSelector();
+        if (selector.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            abrir(selector.getSelectedFile());
+        }
+    }
+
+    private void abrirCarpeta() {
+        JFileChooser selector = new JFileChooser(explorador.getRaiz());
+        selector.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+        if (selector.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+            explorador.setRaiz(selector.getSelectedFile());
+            salida.log("Carpeta de trabajo: " + selector.getSelectedFile().getAbsolutePath());
+        }
+    }
+
+    /** @return true si se guardó (o no hacía falta), false si el usuario canceló o hubo error. */
+    private boolean guardar(PestanaEditor editor) {
+        if (editor == null) return true;
+        if (editor.getArchivo() == null) return guardarComo(editor);
+        try {
+            editor.guardar();
+            salida.log("Guardado: " + editor.getArchivo().getAbsolutePath());
+            return true;
+        } catch (IOException e) {
+            error("No se pudo guardar:\n" + e.getMessage());
+            return false;
+        }
+    }
+
+    private boolean guardarComo(PestanaEditor editor) {
+        if (editor == null) return true;
+        JFileChooser selector = crearSelector();
+        selector.setSelectedFile(new File(explorador.getRaiz(), editor.getTitulo().replace("*", "")));
+        if (selector.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) return false;
+
+        File destino = selector.getSelectedFile();
+        if (!destino.getName().contains(".")) destino = new File(destino.getPath() + EXTENSION);
+        if (destino.exists() && !destino.equals(editor.getArchivo())) {
+            int r = JOptionPane.showConfirmDialog(this, "El archivo ya existe. ¿Reemplazarlo?",
+                    "Guardar como", JOptionPane.YES_NO_OPTION);
+            if (r != JOptionPane.YES_OPTION) return false;
+        }
+        try {
+            editor.guardarComo(destino);
+            salida.log("Guardado: " + destino.getAbsolutePath());
+            explorador.actualizar();
+            return true;
+        } catch (IOException e) {
+            error("No se pudo guardar:\n" + e.getMessage());
+            return false;
+        }
+    }
+
+    private void guardarTodo() {
+        for (int i = 0; i < pestanas.getTabCount(); i++) {
+            PestanaEditor ed = (PestanaEditor) pestanas.getComponentAt(i);
+            if (ed.isModificado() && !guardar(ed)) return;
+        }
+    }
+
+    /** Cierra la pestaña preguntando si hay cambios sin guardar. */
+    private boolean cerrar(PestanaEditor editor) {
+        if (editor == null) return true;
+        if (editor.isModificado()) {
+            pestanas.setSelectedComponent(editor);
+            int r = JOptionPane.showConfirmDialog(this,
+                    "\"" + editor.getTitulo().replace("*", "") + "\" tiene cambios sin guardar.\n¿Guardar antes de cerrar?",
+                    "Cerrar", JOptionPane.YES_NO_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+            if (r == JOptionPane.CANCEL_OPTION || r == JOptionPane.CLOSED_OPTION) return false;
+            if (r == JOptionPane.YES_OPTION && !guardar(editor)) return false;
+        }
+        pestanas.remove(editor);
+        return true;
+    }
+
+    private void salir() {
+        while (pestanas.getTabCount() > 0) {
+            if (!cerrar((PestanaEditor) pestanas.getComponentAt(0))) return;
+        }
+        dispose();
+        System.exit(0);
+    }
+
+    private void renombrado(File anterior, File nuevo) {
+        for (int i = 0; i < pestanas.getTabCount(); i++) {
+            PestanaEditor ed = (PestanaEditor) pestanas.getComponentAt(i);
+            File f = ed.getArchivo();
+            if (f == null) continue;
+            if (f.equals(anterior)) {
+                ed.setArchivo(nuevo);
+            } else if (f.toPath().startsWith(anterior.toPath())) {
+                // se renombró una carpeta que contiene el archivo abierto
+                ed.setArchivo(nuevo.toPath().resolve(anterior.toPath().relativize(f.toPath())).toFile());
+            }
+        }
+    }
+
+    private void eliminado(File archivo) {
+        for (int i = pestanas.getTabCount() - 1; i >= 0; i--) {
+            PestanaEditor ed = (PestanaEditor) pestanas.getComponentAt(i);
+            if (ed.getArchivo() != null && ed.getArchivo().toPath().startsWith(archivo.toPath())) {
+                pestanas.remove(ed);
+            }
+        }
+    }
+
+    private JFileChooser crearSelector() {
+        JFileChooser selector = new JFileChooser(explorador.getRaiz());
+        selector.setFileFilter(new FileNameExtensionFilter("Archivos de ritmo (*" + EXTENSION + ")",
+                EXTENSION.substring(1)));
+        return selector;
+    }
+
+    private void error(String mensaje) {
+        JOptionPane.showMessageDialog(this, mensaje, "Error", JOptionPane.ERROR_MESSAGE);
+    }
+
+    // ------------------------------------------------------------------ análisis (pendientes)
+
+    private PestanaEditor editorParaAnalizar() {
+        PestanaEditor ed = editorActual();
+        if (ed == null) {
+            JOptionPane.showMessageDialog(this, "Abre o crea un archivo primero.", "Compilar",
+                    JOptionPane.INFORMATION_MESSAGE);
+        }
+        return ed;
+    }
+
+    private void analisisLexico() {
+        PestanaEditor ed = editorParaAnalizar();
+        if (ed == null) return;
+        salida.limpiar();
+        salida.log("== Análisis léxico: " + ed.getTitulo().replace("*", "") + " ==");
+        // TODO: conectar con AnalizadorLexico cuando estén listos los autómatas.
+        salida.log("Pendiente de implementar.");
+        salida.mostrarConsola();
+    }
+
+    private void analisisSintactico() {
+        PestanaEditor ed = editorParaAnalizar();
+        if (ed == null) return;
+        salida.limpiar();
+        salida.log("== Análisis sintáctico: " + ed.getTitulo().replace("*", "") + " ==");
+        // TODO: conectar con AnalizadorSintactico cuando esté lista la gramática.
+        salida.log("Pendiente de implementar.");
+        salida.mostrarConsola();
+    }
+
+    private void analisisSemantico() {
+        PestanaEditor ed = editorParaAnalizar();
+        if (ed == null) return;
+        salida.limpiar();
+        salida.log("== Análisis semántico: " + ed.getTitulo().replace("*", "") + " ==");
+        // TODO: conectar con AnalizadorSemantico.
+        salida.log("Pendiente de implementar.");
+        salida.mostrarConsola();
+    }
+}
