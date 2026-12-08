@@ -1,0 +1,259 @@
+# Especificación del lenguaje
+
+Lenguaje para componer música de videojuegos independientes. Las notas se escriben como **grados numéricos de la escala** (1 = primera nota, 2 = segunda…), al estilo de la notación numérica.
+
+---
+
+## 1. Ejemplo de programa
+
+```
+// ===== Tema del nivel 1 =====
+texto autor = "Tostitoños"
+titulo = "Bosque Encantado - " + autor     // unir textos
+tempo = 140
+compas = 4/4
+escala = do mayor
+
+// ----- Variables de distintos tipos
+entero vueltas = 2
+entero semitonos = 1 + 2 * 2              // operaciones con enteros: 5
+logico modoJefe = falso
+logico rapido = vueltas >= 2 y no modoJefe
+
+// ----- Frases: fragmentos musicales reutilizables
+frase motivo = { 1:8 3:8 5:4 1^:4 5:4 | }
+frase cierre = { 6:4 5:4 3:2 | }
+frase tema   = motivo + cierre            // unir frases
+frase eco    = invertir(motivo)           // función predefinida
+
+// ----- Pistas: juntas forman la mezcla
+melodia cuadrada {
+    mf tema
+    repetir vueltas {
+        [1, 3, 5]:2 0:4 1^:4 |
+    }
+    si modoJefe {
+        ff subir(motivo, semitonos)
+    } sino {
+        eco
+    }
+}
+
+bajo_1 triangular {
+    p
+    repetir x3 { 1_:2 5_:2 | }
+    4_:2 5_:2 ~ |
+    5_:1 |
+}
+```
+
+---
+
+## 2. Tabla de tokens
+
+| Categoría léxica | Token | Lexemas (ejemplos) | Descripción |
+|---|---|---|---|
+| Palabras reservadas | KW_TITULO | `titulo` | Nombre de la pieza. |
+| Palabras reservadas | KW_TEMPO | `tempo` | Velocidad en pulsos por minuto (BPM). |
+| Palabras reservadas | KW_COMPAS | `compas` | Métrica de la pieza. |
+| Palabras reservadas | KW_ESCALA | `escala` | Tonalidad sobre la que se interpretan los grados. |
+| Palabras reservadas | KW_REPETIR | `repetir` | Repite un bloque de notas. |
+| Palabras reservadas | KW_TRANSPONER | `transponer` | Desplaza un bloque de notas una cantidad de semitonos. |
+| Palabras reservadas | KW_SI | `si` | Inicio de una condición. |
+| Palabras reservadas | KW_SINO | `sino` | Alternativa de una condición. |
+| Palabras reservadas | TIPO_DATO | `entero`, `texto`, `logico`, `frase` | Tipo de una variable. |
+| Palabras reservadas | INSTRUMENTO | `piano`, `guitarra`, `bajo`, `sintetizador`, `cuadrada`, `triangular`, `sierra`, `ruido` | Timbre de una pista; incluye ondas chiptune. |
+| Palabras reservadas | TONICA | `do`, `re`, `mi`, `fa`, `sol`, `la`, `si`, `fa#`, `sib` | Nota base de la escala. |
+| Palabras reservadas | MODO | `mayor`, `menor` | Modo de la escala. |
+| Elementos musicales | NOTA | `1`, `5^`, `3_`, `4#`, `7b`, `1^^` | Grado de la escala, con alteración y octava opcionales. |
+| Elementos musicales | SILENCIO | `0` | Pausa. |
+| Elementos musicales | DURACION | `:4`, `:8`, `:2.` | Figura rítmica con puntillo opcional. |
+| Elementos musicales | CIFRA_COMPAS | `4/4`, `3/4`, `6/8` | Pulsos por compás y unidad de tiempo. |
+| Elementos expresivos | DINAMICA | `pp`, `p`, `mp`, `mf`, `f`, `ff` | Intensidad. |
+| Literales | ENTERO | `140`, `90`, `8` | Número entero. |
+| Literales | REPETICION | `x2`, `x4` | Número de repeticiones. |
+| Literales | CADENA | `"Bosque Encantado"` | Texto. |
+| Literales | BOOLEANO | `verdadero`, `falso` | Valor lógico. |
+| Identificadores | ID | `melodia`, `bajo_1`, `vueltas` | Nombre de variable o pista. |
+| Operadores | OP_ASIG | `=` | Asignación. |
+| Operadores | OP_SUMA, OP_RESTA, OP_MULT, OP_DIV | `+` `-` `*` `/` | Operaciones aritméticas. |
+| Operadores | OP_IGUAL, OP_DIFERENTE | `==` `!=` | Igualdad. |
+| Operadores | OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL | `<` `>` `<=` `>=` | Comparación. |
+| Operadores | OP_Y, OP_O, OP_NO | `y` `o` `no` | Operaciones lógicas. |
+| Operadores | LIGADURA | `~` | Une dos notas iguales. |
+| Delimitadores | BARRA_COMPAS | `\|` | Cierre de compás. |
+| Delimitadores | LLAVE_IZQ, LLAVE_DER | `{` `}` | Bloque. |
+| Delimitadores | CORCHETE_IZQ, CORCHETE_DER | `[` `]` | Acorde. |
+| Delimitadores | PAR_IZQ, PAR_DER | `(` `)` | Agrupación y llamadas a función. |
+| Delimitadores | COMA | `,` | Separador. |
+| Comentarios | COMENTARIO | `// intro` | Se ignora. |
+
+**Grados (en `do mayor`):** 1 = do, 2 = re, 3 = mi, 4 = fa, 5 = sol, 6 = la, 7 = si, 0 = silencio. `^` sube una octava y `_` baja una.
+
+**Duraciones:** `:1` redonda, `:2` blanca, `:4` negra, `:8` corchea, `:16` semicorchea. El punto (`:4.`) suma la mitad.
+
+---
+
+## 3. Expresiones regulares
+
+```
+NOTA            → [1-7](#|b)?(\^+|_+)?
+SILENCIO        → 0
+DURACION        → :(1|2|4|8|16)\.?
+CIFRA_COMPAS    → [1-9][0-9]*/(1|2|4|8|16)          (sin espacios)
+ENTERO          → [89] | [0-9][0-9]+
+REPETICION      → x[1-9][0-9]*
+TONICA          → (do|re|mi|fa|sol|la|si)(#|b)?
+CADENA          → "[^"\n]*"
+ID              → [a-zA-Z_][a-zA-Z0-9_]*
+COMENTARIO      → //[^\n]*
+OP_COMPARACION  → == | != | <= | >= | < | >
+ESPACIO         → [ \t\n\r]+                         (se descarta)
+```
+
+Las palabras reservadas, instrumentos, modos, dinámicas, tipos, booleanos y operadores lógicos son las listas exactas de la tabla.
+
+### Reglas de desempate
+
+1. **Lexema más largo.** `4/4` es CIFRA_COMPAS y no NOTA `4`; `bajo_1` es ID y no INSTRUMENTO; `<=` es un solo token.
+2. **Palabras reservadas antes que ID.** `f`, `la`, `y`, `x2` no pueden ser nombres de variable.
+3. **Un dígito solo es nota.** Un dígito aislado del 0 al 7 es NOTA o SILENCIO. En una expresión (por ejemplo `vueltas = 3`), el analizador sintáctico lo toma como número entero.
+4. **`si` tiene doble uso.** Es palabra reservada para condiciones, pero después de `escala =` se acepta como la nota si. `si#` y `sib` siempre son TONICA.
+5. **Barra diagonal.** `8/2` pegado es cifra de compás; para dividir se escriben espacios: `8 / 2`.
+6. **Mayúsculas y minúsculas se distinguen.** `tempo` es palabra reservada y `Tempo` es un ID.
+7. **Bemol.** La `b` después de un número solo es bemol si no forma parte de una palabra: `7b` es nota, `7 bajo` son dos tokens.
+
+### Errores léxicos
+
+| Error | Ejemplo |
+|---|---|
+| Carácter no reconocido | `@`, `$`, `!`, `ñ` (fuera de cadenas y comentarios) |
+| Cadena sin cerrar | `"Bosque` |
+| Grado fuera de escala | `8#`, `9^` |
+| Silencio con alteración u octava | `0#`, `0^` |
+| Duración no válida | `:3`, `:` |
+| Cifra de compás no válida | `4/3`, `04/4` |
+
+---
+
+## 4. Gramática (BNF, LL(1))
+
+```
+programa        → sentencia* FIN
+
+sentencia       → KW_TITULO '=' expresion
+                | KW_TEMPO  '=' expresion
+                | KW_COMPAS '=' CIFRA_COMPAS
+                | KW_ESCALA '=' tonica MODO
+                | TIPO_DATO ID ( '=' expresion )?
+                | ID '=' expresion
+                | ID INSTRUMENTO bloqueMusical
+                | siGlobal
+
+tonica          → TONICA | KW_SI
+
+siGlobal        → KW_SI expresion '{' sentencia* '}' ( KW_SINO ( siGlobal | '{' sentencia* '}' ) )?
+
+bloqueMusical   → '{' elemento* '}'
+
+elemento        → evento
+                | DINAMICA
+                | BARRA_COMPAS
+                | LIGADURA
+                | KW_REPETIR ( REPETICION | expresion ) bloqueMusical
+                | KW_TRANSPONER expresion bloqueMusical
+                | siMusical
+                | ID
+                | ID '(' argumentos? ')'
+
+siMusical       → KW_SI expresion bloqueMusical ( KW_SINO ( siMusical | bloqueMusical ) )?
+
+evento          → ( NOTA | SILENCIO | acorde ) DURACION?
+acorde          → '[' NOTA ( ',' NOTA )* ']'
+
+expresion       → disyuncion
+disyuncion      → conjuncion ( OP_O conjuncion )*
+conjuncion      → negacion ( OP_Y negacion )*
+negacion        → OP_NO negacion | comparacion
+comparacion     → suma ( ( '==' | '!=' | '<' | '>' | '<=' | '>=' ) suma )?
+suma            → producto ( ( '+' | '-' ) producto )*
+producto        → unario ( ( '*' | '/' ) unario )*
+unario          → ( '-' | '+' ) unario | primario
+primario        → ENTERO | NOTA | SILENCIO | CADENA | BOOLEANO
+                | ID | ID '(' argumentos? ')'
+                | '(' expresion ')'
+                | bloqueMusical
+argumentos      → expresion ( ',' expresion )*
+```
+
+**Precedencia** (de menor a mayor): `o` → `y` → `no` → comparaciones → `+ -` → `* /` → signo unario.
+
+**Recuperación de errores (modo pánico).** Al encontrar un error sintáctico se reporta y se descartan tokens hasta el inicio de la siguiente sentencia (o del siguiente elemento musical, si el error está dentro de una pista). Así se reportan varios errores en una sola compilación.
+
+---
+
+## 5. Tipos de datos y operaciones
+
+| Tipo | Valores | Ejemplo |
+|---|---|---|
+| `entero` | números enteros | `entero vueltas = 2` |
+| `texto` | cadenas | `texto autor = "Ana"` |
+| `logico` | `verdadero`, `falso` | `logico jefe = falso` |
+| `frase` | fragmento musical | `frase coro = { 1:4 3:4 5:2 \| }` |
+
+| Operación | Tipos | Resultado |
+|---|---|---|
+| `a + b`, `a - b`, `a * b`, `a / b` | entero, entero | entero (división entera) |
+| `-a`, `+a` | entero | entero |
+| `a + b` | texto con texto, entero o logico | texto (concatenación) |
+| `a + b` | frase, frase | frase (una después de la otra) |
+| `a * n` o `n * a` | frase, entero | frase (repetida n veces) |
+| `==`, `!=` | mismo tipo (no frase) | logico |
+| `<`, `>`, `<=`, `>=` | entero, entero | logico |
+| `y`, `o` | logico, logico | logico |
+| `no a` | logico | logico |
+
+### Funciones predefinidas
+
+| Función | Recibe | Devuelve | Qué hace |
+|---|---|---|---|
+| `invertir(f)` | frase | frase | Toca la frase al revés. |
+| `subir(f, n)` | frase, entero | frase | Sube la frase n semitonos. |
+| `bajar(f, n)` | frase, entero | frase | Baja la frase n semitonos. |
+| `longitud(x)` | texto o frase | entero | Número de caracteres o de notas. |
+
+---
+
+## 6. Reglas semánticas
+
+### Variables y tipos
+1. Toda variable debe **declararse antes de usarse**.
+2. No se puede declarar dos veces el mismo nombre, ni usar el nombre de una pista o de una función predefinida.
+3. El valor asignado debe ser **del mismo tipo** que la variable.
+4. Cada operador solo acepta los tipos de la tabla de la sección 5.
+5. **División entre cero** con valores conocidos es un error.
+6. Las funciones deben recibir el número y los tipos de argumentos correctos.
+7. La condición de un `si` debe ser de tipo `logico`.
+8. Cada bloque `si`/`sino` abre un **ámbito** nuevo: lo que se declara dentro no existe fuera.
+9. *Advertencia:* variable declarada pero nunca usada.
+10. *Advertencia:* variable usada sin haberle asignado valor.
+
+### Configuración
+11. `titulo`, `tempo`, `compas` y `escala` se declaran **una sola vez**, **al inicio** (antes de pistas y frases) y **no dentro de un `si`**.
+12. `titulo` debe ser texto y `tempo` un entero entre **20 y 300**.
+13. *Advertencia:* si falta alguno, se usan los valores por defecto: 120 BPM, 4/4 y do mayor.
+
+### Música
+14. **Cada compás (lo que hay entre dos `|`) debe sumar exactamente lo que indica la cifra de compás.** Por ejemplo, en 4/4 debe sumar 4 negras.
+15. Una nota sin duración **hereda la duración de la anterior**; la primera es negra.
+16. La **ligadura `~`** solo puede unir dos notas (o acordes) iguales.
+17. Una nota no puede subir ni bajar más de **3 octavas** (`^^^` o `___`).
+18. `repetir` necesita un entero **mayor que 0**. Si su contenido tiene barras, debe empezar al inicio de un compás y terminar con `|`.
+19. `transponer` necesita un entero; más de 24 semitonos genera una advertencia.
+20. Una frase que contiene compases completos solo puede tocarse **al inicio de un compás**. Al unir frases (`a + b`), si `b` tiene compases, `a` debe terminar con `|`.
+21. Dentro de la música solo se pueden usar variables de tipo `frase`.
+22. No puede haber dos pistas con el mismo nombre.
+23. *Advertencia:* acorde con notas repetidas.
+24. *Advertencia:* pista vacía o con el último compás incompleto.
+25. *Advertencia:* las pistas duran distinto, así que la más corta se queda en silencio al final.
+26. *Advertencia:* las ramas de un `si` musical duran distinto.

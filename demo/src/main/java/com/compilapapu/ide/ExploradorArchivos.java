@@ -39,7 +39,8 @@ public class ExploradorArchivos extends JPanel {
     }
 
     private final Oyente oyente;
-    private final JTree arbol = new JTree();
+    // Se crea vacío: el JTree por defecto trae datos de ejemplo de Swing
+    private final JTree arbol = new JTree(new DefaultTreeModel(null));
     private File raiz;
 
     public ExploradorArchivos(File raiz, Oyente oyente) {
@@ -202,7 +203,9 @@ public class ExploradorArchivos extends JPanel {
         public Component getTreeCellRendererComponent(JTree tree, Object value, boolean sel, boolean expanded,
                                                       boolean leaf, int row, boolean hasFocus) {
             super.getTreeCellRendererComponent(tree, value, sel, expanded, leaf, row, hasFocus);
-            File f = (File) ((DefaultMutableTreeNode) value).getUserObject();
+            if (!(value instanceof DefaultMutableTreeNode nodo) || !(nodo.getUserObject() instanceof File f)) {
+                return this;
+            }
             setText(f.getName().isEmpty() ? f.getPath() : f.getName());
             if (f.isDirectory()) setIcon(expanded ? getOpenIcon() : getClosedIcon());
             else setIcon(getLeafIcon());

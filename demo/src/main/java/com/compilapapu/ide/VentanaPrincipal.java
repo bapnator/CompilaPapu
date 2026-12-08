@@ -1,5 +1,13 @@
 package com.compilapapu.ide;
 
+import com.compilapapu.ast.Programa;
+import com.compilapapu.errores.ErrorCompilacion;
+import com.compilapapu.lexico.AnalizadorLexico;
+import com.compilapapu.lexico.Token;
+import com.compilapapu.semantico.AnalizadorSemantico;
+import com.compilapapu.semantico.Simbolo;
+import com.compilapapu.sintactico.AnalizadorSintactico;
+
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFileChooser;
@@ -24,6 +32,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.List;
 
 /**
  * Ventana principal del IDE:
@@ -57,7 +66,7 @@ public class VentanaPrincipal extends JFrame {
             @Override public void archivoEliminado(File archivo) { eliminado(archivo); }
         });
 
-        salida.setAlSeleccionarError((linea, columna) -> {
+        salida.setIrA((linea, columna) -> {
             PestanaEditor ed = editorActual();
             if (ed != null) ed.irA(linea, columna);
         });
@@ -365,33 +374,77 @@ public class VentanaPrincipal extends JFrame {
         return ed;
     }
 
-    private void analisisLexico() {
+    private void analisisLexico() { analizar(1); }
+
+    private void analisisSintactico() { analizar(2); }
+
+    private void analisisSemantico() { analizar(3); }
+
+    /**
+     * Ejecuta las fases del compilador en orden hasta la fase indicada
+     * (1 = léxico, 2 = sintáctico, 3 = semántico) y muestra los resultados.
+     */
+    private void analizar(int hastaFase) {
         PestanaEditor ed = editorParaAnalizar();
         if (ed == null) return;
         salida.limpiar();
-        salida.log("== Análisis léxico: " + ed.getTitulo().replace("*", "") + " ==");
-        // TODO: conectar con AnalizadorLexico cuando estén listos los autómatas.
-        salida.log("Pendiente de implementar.");
-        salida.mostrarConsola();
+        salida.log("== Compilando " + ed.getTitulo().replace("*", "") + " ==");
+
+        // ---- Fase 1: análisis léxico
+        AnalizadorLexico lexico = new AnalizadorLexico(ed.getTexto()).analizar();
+        for (Token t : lexico.getTokens()) {
+            salida.agregarToken(t.lexema(), t.tipo().name(), t.linea(), t.columna());
+        }
+        int erroresLexicos = reportar(lexico.getErrores());
+        salida.log("Léxico:     " + lexico.getTokens().size() + " tokens, " + erroresLexicos + " error(es).");
+        if (hastaFase == 1) {
+            terminar(erroresLexicos, 0, salida::mostrarTokens);
+            return;
+        }
+
+        // ---- Fase 2: análisis sintáctico
+        AnalizadorSintactico sintactico = new AnalizadorSintactico(lexico.getTokens());
+        Programa programa = sintactico.analizar();
+        salida.mostrarArbol(programa);
+        int erroresSintacticos = reportar(sintactico.getErrores());
+        salida.log("Sintáctico: " + programa.sentencias().size() + " sentencias, " + erroresSintacticos + " error(es).");
+        if (hastaFase == 2) {
+            terminar(erroresLexicos + erroresSintacticos, 0, salida::mostrarArbol);
+            return;
+        }
+        if (erroresLexicos + erroresSintacticos > 0) {
+            salida.log("Semántico:  no se ejecutó; primero corrige los errores léxicos y sintácticos.");
+            terminar(erroresLexicos + erroresSintacticos, 0, salida::mostrarErrores);
+            return;
+        }
+
+        // ---- Fase 3: análisis semántico
+        AnalizadorSemantico semantico = new AnalizadorSemantico().analizar(programa);
+        for (Simbolo s : semantico.getTabla().getHistorial()) salida.agregarSimbolo(s);
+        int erroresSemanticos = reportar(semantico.getErrores());
+        int advertencias = (int) semantico.getErrores().stream().filter(ErrorCompilacion::advertencia).count();
+        salida.log("Semántico:  " + erroresSemanticos + " error(es), " + advertencias + " advertencia(s).");
+        terminar(erroresSemanticos, advertencias, salida::mostrarSimbolos);
     }
 
-    private void analisisSintactico() {
-        PestanaEditor ed = editorParaAnalizar();
-        if (ed == null) return;
-        salida.limpiar();
-        salida.log("== Análisis sintáctico: " + ed.getTitulo().replace("*", "") + " ==");
-        // TODO: conectar con AnalizadorSintactico cuando esté lista la gramática.
-        salida.log("Pendiente de implementar.");
-        salida.mostrarConsola();
+    /** Muestra los errores en la tabla y la consola. Devuelve cuántos son errores (sin contar advertencias). */
+    private int reportar(List<ErrorCompilacion> lista) {
+        int errores = 0;
+        for (ErrorCompilacion e : lista) {
+            salida.agregarError(e);
+            salida.log("  " + e);
+            if (!e.advertencia()) errores++;
+        }
+        return errores;
     }
 
-    private void analisisSemantico() {
-        PestanaEditor ed = editorParaAnalizar();
-        if (ed == null) return;
-        salida.limpiar();
-        salida.log("== Análisis semántico: " + ed.getTitulo().replace("*", "") + " ==");
-        // TODO: conectar con AnalizadorSemantico.
-        salida.log("Pendiente de implementar.");
-        salida.mostrarConsola();
+    private void terminar(int errores, int advertencias, Runnable mostrarSiTodoBien) {
+        if (errores > 0) {
+            salida.log("Resultado: con errores.");
+            salida.mostrarErrores();
+        } else {
+            salida.log(advertencias > 0 ? "Resultado: correcto, con advertencias." : "Resultado: correcto.");
+            mostrarSiTodoBien.run();
+        }
     }
 }

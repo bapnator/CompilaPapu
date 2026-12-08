@@ -1,54 +1,106 @@
 package com.compilapapu.ide;
 
+import com.compilapapu.ast.Nodo;
+import com.compilapapu.errores.ErrorCompilacion;
+import com.compilapapu.semantico.Simbolo;
+
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
+import javax.swing.JTree;
 import javax.swing.ListSelectionModel;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.DefaultTreeModel;
+import javax.swing.tree.TreePath;
+import java.awt.Color;
+import java.awt.Component;
 import java.awt.Font;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.function.BiConsumer;
 
 /**
- * Panel inferior con las pestañas Tokens, Errores y Consola.
- * Los analizadores (léxico, sintáctico, semántico) escribirán aquí sus resultados.
+ * Panel inferior con los resultados de cada fase:
+ * Tokens (léxico), Árbol sintáctico, Tabla de símbolos (semántico), Errores y Consola.
  */
 public class PanelSalida extends JTabbedPane {
 
-    private static final int PESTANA_TOKENS = 0;
-    private static final int PESTANA_ERRORES = 1;
-    private static final int PESTANA_CONSOLA = 2;
+    private static final Color COLOR_ERROR = new Color(0xC62828);
+    private static final Color COLOR_ADVERTENCIA = new Color(0xB26A00);
 
     private final DefaultTableModel modeloTokens =
             modeloNoEditable("#", "Lexema", "Token", "Línea", "Columna");
+    private final DefaultTableModel modeloSimbolos =
+            modeloNoEditable("Nombre", "Categoría", "Tipo", "Ámbito", "Línea", "Valor / detalle", "Usado");
     private final DefaultTableModel modeloErrores =
-            modeloNoEditable("Fase", "Línea", "Columna", "Descripción");
-    private final JTextArea consola = new JTextArea();
-    private final JTable tablaErrores = new JTable(modeloErrores);
+            modeloNoEditable("Tipo", "Fase", "Línea", "Columna", "Descripción");
 
-    /** Se llama con (línea, columna) cuando el usuario hace doble clic en un error. */
-    private BiConsumer<Integer, Integer> alSeleccionarError = (l, c) -> { };
+    private final JTable tablaErrores = new JTable(modeloErrores);
+    private final JTree arbol = new JTree(new DefaultMutableTreeNode("(ejecuta el análisis sintáctico)"));
+    private final JTextArea consola = new JTextArea();
+
+    private final JScrollPane panelTokens;
+    private final JScrollPane panelArbol;
+    private final JScrollPane panelSimbolos;
+    private final JScrollPane panelErrores;
+    private final JScrollPane panelConsola;
+
+    /** Se llama con (línea, columna) cuando el usuario hace doble clic en un error o nodo del árbol. */
+    private BiConsumer<Integer, Integer> irA = (l, c) -> { };
+
+    /** Envoltorio para mostrar un nodo del AST en el JTree con su posición. */
+    private record ElementoArbol(Nodo nodo) {
+        @Override
+        public String toString() {
+            return nodo.linea() > 0 ? nodo.etiqueta() + "   [" + nodo.linea() + ":" + nodo.columna() + "]" : nodo.etiqueta();
+        }
+    }
 
     public PanelSalida() {
         JTable tablaTokens = new JTable(modeloTokens);
-        tablaTokens.getColumnModel().getColumn(0).setMaxWidth(50);
-        tablaTokens.getColumnModel().getColumn(3).setMaxWidth(70);
-        tablaTokens.getColumnModel().getColumn(4).setMaxWidth(70);
+        anchoMaximo(tablaTokens, 0, 50);
+        anchoMaximo(tablaTokens, 3, 70);
+        anchoMaximo(tablaTokens, 4, 70);
+
+        JTable tablaSimbolos = new JTable(modeloSimbolos);
+        anchoMaximo(tablaSimbolos, 4, 60);
+        anchoMaximo(tablaSimbolos, 6, 60);
 
         tablaErrores.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        tablaErrores.getColumnModel().getColumn(0).setMaxWidth(110);
-        tablaErrores.getColumnModel().getColumn(1).setMaxWidth(70);
-        tablaErrores.getColumnModel().getColumn(2).setMaxWidth(70);
+        anchoMaximo(tablaErrores, 0, 100);
+        anchoMaximo(tablaErrores, 1, 90);
+        anchoMaximo(tablaErrores, 2, 60);
+        anchoMaximo(tablaErrores, 3, 70);
+        tablaErrores.getColumnModel().getColumn(0).setCellRenderer(new DefaultTableCellRenderer() {
+            @Override
+            public Component getTableCellRendererComponent(JTable t, Object valor, boolean sel, boolean foco, int f, int c) {
+                super.getTableCellRendererComponent(t, valor, sel, foco, f, c);
+                if (!sel) setForeground("Error".equals(valor) ? COLOR_ERROR : COLOR_ADVERTENCIA);
+                return this;
+            }
+        });
         tablaErrores.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
                 int fila = tablaErrores.getSelectedRow();
                 if (e.getClickCount() == 2 && fila >= 0) {
-                    int linea = (Integer) modeloErrores.getValueAt(fila, 1);
-                    int columna = (Integer) modeloErrores.getValueAt(fila, 2);
-                    alSeleccionarError.accept(linea, columna);
+                    irA.accept((Integer) modeloErrores.getValueAt(fila, 2), (Integer) modeloErrores.getValueAt(fila, 3));
+                }
+            }
+        });
+
+        arbol.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (e.getClickCount() != 2) return;
+                TreePath ruta = arbol.getPathForLocation(e.getX(), e.getY());
+                if (ruta == null) return;
+                Object dato = ((DefaultMutableTreeNode) ruta.getLastPathComponent()).getUserObject();
+                if (dato instanceof ElementoArbol el && el.nodo().linea() > 0) {
+                    irA.accept(el.nodo().linea(), el.nodo().columna());
                 }
             }
         });
@@ -56,10 +108,18 @@ public class PanelSalida extends JTabbedPane {
         consola.setEditable(false);
         consola.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
 
-        addTab("Tokens", new JScrollPane(tablaTokens));
-        addTab("Errores", new JScrollPane(tablaErrores));
-        addTab("Consola", new JScrollPane(consola));
-        setSelectedIndex(PESTANA_CONSOLA);
+        panelTokens = new JScrollPane(tablaTokens);
+        panelArbol = new JScrollPane(arbol);
+        panelSimbolos = new JScrollPane(tablaSimbolos);
+        panelErrores = new JScrollPane(tablaErrores);
+        panelConsola = new JScrollPane(consola);
+
+        addTab("Tokens", panelTokens);
+        addTab("Árbol sintáctico", panelArbol);
+        addTab("Tabla de símbolos", panelSimbolos);
+        addTab("Errores", panelErrores);
+        addTab("Consola", panelConsola);
+        setSelectedComponent(panelConsola);
     }
 
     private static DefaultTableModel modeloNoEditable(String... columnas) {
@@ -68,13 +128,19 @@ public class PanelSalida extends JTabbedPane {
         };
     }
 
-    public void setAlSeleccionarError(BiConsumer<Integer, Integer> accion) {
-        this.alSeleccionarError = accion;
+    private static void anchoMaximo(JTable tabla, int columna, int ancho) {
+        tabla.getColumnModel().getColumn(columna).setMaxWidth(ancho);
+    }
+
+    public void setIrA(BiConsumer<Integer, Integer> accion) {
+        this.irA = accion;
     }
 
     public void limpiar() {
         modeloTokens.setRowCount(0);
+        modeloSimbolos.setRowCount(0);
         modeloErrores.setRowCount(0);
+        arbol.setModel(new DefaultTreeModel(new DefaultMutableTreeNode("(ejecuta el análisis sintáctico)")));
         consola.setText("");
         actualizarTituloErrores();
     }
@@ -83,9 +149,34 @@ public class PanelSalida extends JTabbedPane {
         modeloTokens.addRow(new Object[]{modeloTokens.getRowCount() + 1, lexema, token, linea, columna});
     }
 
-    public void agregarError(String fase, int linea, int columna, String descripcion) {
-        modeloErrores.addRow(new Object[]{fase, linea, columna, descripcion});
+    public void agregarError(ErrorCompilacion e) {
+        modeloErrores.addRow(new Object[]{e.advertencia() ? "Advertencia" : "Error", e.fase(), e.linea(), e.columna(), e.mensaje()});
         actualizarTituloErrores();
+    }
+
+    public void agregarSimbolo(Simbolo s) {
+        String categoria = switch (s.getCategoria()) {
+            case VARIABLE -> "variable";
+            case PISTA -> "pista";
+            case FUNCION -> "función";
+        };
+        String tipo = s.getCategoria() == Simbolo.Categoria.FUNCION ? "predefinida"
+                : s.getTipo() == null ? "-" : s.getTipo().toString();
+        Object linea = s.getLinea() > 0 ? s.getLinea() : "-";
+        String usado = s.getCategoria() == Simbolo.Categoria.VARIABLE ? (s.isUsado() ? "sí" : "no") : "-";
+        modeloSimbolos.addRow(new Object[]{s.getNombre(), categoria, tipo, s.getAmbito(), linea, s.descripcionValor(), usado});
+    }
+
+    public void mostrarArbol(Nodo raiz) {
+        DefaultMutableTreeNode nodoRaiz = construirNodo(raiz);
+        arbol.setModel(new DefaultTreeModel(nodoRaiz));
+        for (int i = 0; i < arbol.getRowCount() && i < 400; i++) arbol.expandRow(i);
+    }
+
+    private DefaultMutableTreeNode construirNodo(Nodo nodo) {
+        DefaultMutableTreeNode n = new DefaultMutableTreeNode(new ElementoArbol(nodo));
+        for (Nodo hijo : nodo.hijos()) n.add(construirNodo(hijo));
+        return n;
     }
 
     public void log(String mensaje) {
@@ -93,14 +184,14 @@ public class PanelSalida extends JTabbedPane {
         consola.setCaretPosition(consola.getDocument().getLength());
     }
 
-    public int cantidadErrores() { return modeloErrores.getRowCount(); }
-
-    public void mostrarTokens() { setSelectedIndex(PESTANA_TOKENS); }
-    public void mostrarErrores() { setSelectedIndex(PESTANA_ERRORES); }
-    public void mostrarConsola() { setSelectedIndex(PESTANA_CONSOLA); }
+    public void mostrarTokens() { setSelectedComponent(panelTokens); }
+    public void mostrarArbol() { setSelectedComponent(panelArbol); }
+    public void mostrarSimbolos() { setSelectedComponent(panelSimbolos); }
+    public void mostrarErrores() { setSelectedComponent(panelErrores); }
+    public void mostrarConsola() { setSelectedComponent(panelConsola); }
 
     private void actualizarTituloErrores() {
         int n = modeloErrores.getRowCount();
-        setTitleAt(PESTANA_ERRORES, n == 0 ? "Errores" : "Errores (" + n + ")");
+        setTitleAt(indexOfComponent(panelErrores), n == 0 ? "Errores" : "Errores (" + n + ")");
     }
 }
