@@ -123,7 +123,7 @@ Que los dos coincidan demuestra que las ER de la especificación describen exact
 
 ## Uso en el IDE
 
-- **Compilar → Usar el analizador léxico generado (AFD mínimo):** las fases F5, F6 y F7 usan el analizador generado en lugar del escrito a mano. La consola lo indica.
+- **Compilar → Usar el analizador léxico generado (AFD mínimo):** el botón **Compilar** (F5) usa el analizador generado en lugar del escrito a mano. La consola lo indica.
 - **Herramientas → Generador léxico y autómatas (F9):**
   1. *Especificación*: las reglas.
   2. *AFND (Thompson)*: estados y transiciones, con ε.

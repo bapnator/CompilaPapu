@@ -145,7 +145,7 @@ public class VentanaDerivacion extends JFrame {
         AnalizadorSintactico recursivo = new AnalizadorSintactico(lexico.getTokens(), lexico.getErrores());
         recursivo.analizar();
         boolean recursivoAcepta = recursivo.getErrores().isEmpty();
-        e.append("\nComparación con el analizador descendente recursivo (F6):\n  ")
+        e.append("\nComparación con el analizador descendente recursivo (Compilar, F5):\n  ")
          .append("por tabla: ").append(r.aceptado() ? "ACEPTA" : "RECHAZA")
          .append("   ·   recursivo: ").append(recursivoAcepta ? "ACEPTA" : "RECHAZA")
          .append(r.aceptado() == recursivoAcepta ? "   ✓ coinciden" : "   (difieren)").append('\n');

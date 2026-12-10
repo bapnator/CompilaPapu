@@ -116,10 +116,12 @@ flowchart TD
 
 | Fase | Entrada → salida | Código | Pestaña del IDE |
 |---|---|---|---|
-| Léxico | caracteres → tokens | `lexico/AnalizadorLexico.java`, `generador/*` | Tokens (F5) |
-| Sintáctico | tokens → AST | `sintactico/AnalizadorSintactico.java`, `ast/*` | Árbol sintáctico (F6) |
-| Semántico | AST → AST verificado | `semantico/*` | Tabla de símbolos (F7) |
+| Léxico | caracteres → tokens | `lexico/AnalizadorLexico.java`, `generador/*` | Tokens |
+| Sintáctico | tokens → AST | `sintactico/AnalizadorSintactico.java`, `ast/*` | Árbol sintáctico |
+| Semántico | AST → AST verificado | `semantico/*` | Tabla de símbolos |
 | Errores | todas | `errores/ErrorCompilacion.java` | Errores, y subrayado en el editor |
+
+Las tres fases se ejecutan juntas con el botón **▶ Compilar** (F5), y cada una llena su pestaña. El semántico solo corre si no hubo errores léxicos ni sintácticos.
 
 ---
 
@@ -510,7 +512,7 @@ Cuando un estado final reconoce varias reglas, gana la que aparece primero (por 
 La tabla completa de tokens está en la [sección 2 de la especificación](especificacion.md#2-tabla-de-tokens).
 
 ### 4.3 Tabla de tokens
-La pestaña **Tokens** del IDE (F5) muestra, para cada token encontrado: número, lexema, tipo de token, **código numérico**, categoría, línea y columna. Los códigos se agrupan por centenas según la categoría (100 palabras reservadas, 200 elementos musicales, 300 literales, 400 identificadores, 500 operadores, 600 delimitadores, 700 comentarios y 0 para el fin de archivo); la lista completa está en la [especificación](especificacion.md#códigos-de-token).
+La pestaña **Tokens** del IDE (se llena al compilar, F5) muestra, para cada token encontrado: número, lexema, tipo de token, **código numérico**, categoría, línea y columna. Los códigos se agrupan por centenas según la categoría (100 palabras reservadas, 200 elementos musicales, 300 literales, 400 identificadores, 500 operadores, 600 delimitadores, 700 comentarios y 0 para el fin de archivo); la lista completa está en la [especificación](especificacion.md#códigos-de-token).
 
 | Lexema | Token | Código | Categoría |
 |---|---|---|---|
@@ -713,7 +715,7 @@ flowchart TD
 
 El IDE muestra los dos árboles:
 - **Herramientas → Analizar con la tabla LL(1)** (F11), pestaña *Árbol de derivación*: el **árbol de derivación completo** de este tipo para el programa abierto, con todos los no terminales, las hojas ε, el número de la producción que se aplicó en cada nodo y, en cada hoja, el lexema con su línea y columna. La pestaña *Derivación por la izquierda* lista las formas sentenciales paso a paso, igual que la tabla de arriba.
-- Pestaña **Árbol sintáctico** (F6): el **árbol sintáctico abstracto (AST)**, que es la versión compacta: solo conserva lo que importa (`sentencia tempo → entero 120`) y omite los no terminales intermedios y las ε.
+- Pestaña **Árbol sintáctico** (al compilar, F5): el **árbol sintáctico abstracto (AST)**, que es la versión compacta: solo conserva lo que importa (`sentencia tempo → entero 120`) y omite los no terminales intermedios y las ε.
 
 ### 5.4 Forma normal de Chomsky
 
@@ -1077,7 +1079,7 @@ La matriz completa (42 filas × 47 columnas) está en el IDE (F10). Aquí va en 
 
 Si M[X, a] está vacía, se recupera en **modo pánico con FOLLOW como conjunto de sincronización**: si a ∈ FOLLOW(X) se saca X de la pila (se supone que X derivaba algo vacío); si no, se descarta el token a. Si el terminal del tope no coincide, se saca de la pila como "faltante". Los pasos de error se marcan en rojo en la traza.
 
-El compilador sigue usando el analizador **descendente recursivo** (F6), porque da mensajes más claros (*"falta '}'"* en lugar de *"M[elementos, ID] está vacía"*). La ventana F11 compara ambos: en los ejemplos del proyecto, y en 20 000 programas con tokens borrados, duplicados o cambiados al azar, aceptan y rechazan los mismos programas. Solo difirieron 8 casos, en los que el recursivo además verifica algo que la gramática no expresa: que una nota se use solo dentro de una frase o una pista.
+El compilador sigue usando el analizador **descendente recursivo** (botón Compilar, F5), porque da mensajes más claros (*"falta '}'"* en lugar de *"M[elementos, ID] está vacía"*). La ventana F11 compara ambos: en los ejemplos del proyecto, y en 20 000 programas con tokens borrados, duplicados o cambiados al azar, aceptan y rechazan los mismos programas. Solo difirieron 8 casos, en los que el recursivo además verifica algo que la gramática no expresa: que una nota se use solo dentro de una frase o una pista.
 
 **Única excepción en el código.** Cuando dentro de una pista aparece `nombre INSTRUMENTO` o `nombre =`, el analizador mira un token más (`pareceSentenciaGlobal`) para avisar *"falta '}'"* en vez de dar un error confuso. Esto solo se usa para mejorar el mensaje de error, no para elegir la producción, así que el análisis sigue siendo LL(1).
 
@@ -1230,7 +1232,7 @@ La máquina debe ser **determinista**: el simulador marca un error si hay dos tr
 | 4.1–4.4 Análisis léxico, tabla de tokens, errores | `lexico/*`, pestañas Tokens (con códigos de token) y Errores del IDE |
 | 4.5 Generadores léxicos | `generador/*`, [generador_lexico.md](generador_lexico.md) |
 | 5.1–5.2 Gramáticas, GLC | §5.1–5.2, `gramatica/GramaticaRitmo` |
-| 5.3 Árboles de derivación | §5.3; IDE F11 (árbol de derivación completo y derivación por la izquierda) y F6 (AST) |
+| 5.3 Árboles de derivación | §5.3; IDE F11 (árbol de derivación completo y derivación por la izquierda) y pestaña Árbol sintáctico (AST) |
 | 5.4 Forma normal de Chomsky | §5.4, `gramatica/FormaNormalChomsky` y `gramatica/CYK`, IDE F10 (pestañas Forma normal de Chomsky y Probar cadena) |
 | 5.5 Diagramas de sintaxis | §5.5 |
 | 5.6 Ambigüedad | §5.6, `gramatica/Ambiguedad`, IDE F10 (pestañas Ambigüedad y Probar cadena) |

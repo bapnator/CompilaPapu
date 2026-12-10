@@ -128,9 +128,7 @@ public class VentanaPrincipal extends JFrame {
         editar.add(item("Seleccionar todo", null, () -> { PestanaEditor e = editorActual(); if (e != null) e.getArea().selectAll(); }));
 
         JMenu compilar = new JMenu("Compilar");
-        compilar.add(item("Análisis léxico", "F5", this::analisisLexico));
-        compilar.add(item("Análisis sintáctico", "F6", this::analisisSintactico));
-        compilar.add(item("Análisis semántico", "F7", this::analisisSemantico));
+        compilar.add(item("Compilar (léxico → sintáctico → semántico)", "F5", this::compilar));
         compilar.addSeparator();
         usarGenerado.setToolTipText("En lugar del analizador léxico escrito a mano, usa el que construye "
                 + "el generador a partir de las expresiones regulares (producen los mismos tokens)");
@@ -175,9 +173,10 @@ public class VentanaPrincipal extends JFrame {
         barra.add(boton("Abrir", this::abrirConDialogo));
         barra.add(boton("Guardar", () -> guardar(editorActual())));
         barra.addSeparator();
-        barra.add(boton("Léxico", this::analisisLexico));
-        barra.add(boton("Sintáctico", this::analisisSintactico));
-        barra.add(boton("Semántico", this::analisisSemantico));
+        JButton compilar = boton("▶ Compilar", this::compilar);
+        compilar.setToolTipText("Ejecuta el análisis léxico, sintáctico y semántico (F5)");
+        compilar.setFont(compilar.getFont().deriveFont(java.awt.Font.BOLD));
+        barra.add(compilar);
         return barra;
     }
 
@@ -428,7 +427,7 @@ public class VentanaPrincipal extends JFrame {
         JOptionPane.showMessageDialog(this, mensaje, "Error", JOptionPane.ERROR_MESSAGE);
     }
 
-    // ------------------------------------------------------------------ análisis (pendientes)
+    // ------------------------------------------------------------------ compilación
 
     private PestanaEditor editorParaAnalizar() {
         PestanaEditor ed = editorActual();
@@ -439,17 +438,12 @@ public class VentanaPrincipal extends JFrame {
         return ed;
     }
 
-    private void analisisLexico() { analizar(1); }
-
-    private void analisisSintactico() { analizar(2); }
-
-    private void analisisSemantico() { analizar(3); }
-
     /**
-     * Ejecuta las fases del compilador en orden hasta la fase indicada
-     * (1 = léxico, 2 = sintáctico, 3 = semántico) y muestra los resultados.
+     * Ejecuta las tres fases del compilador en orden (léxico, sintáctico y semántico) y llena
+     * todas las pestañas de abajo. El semántico solo se ejecuta si no hubo errores léxicos ni
+     * sintácticos, porque trabaja sobre un árbol que podría estar incompleto.
      */
-    private void analizar(int hastaFase) {
+    private void compilar() {
         PestanaEditor ed = editorParaAnalizar();
         if (ed == null) return;
         salida.limpiar();
@@ -474,25 +468,17 @@ public class VentanaPrincipal extends JFrame {
             salida.agregarToken(t);
         }
         int erroresLexicos = reportar(listaLexicos, todos);
-        salida.log("Léxico:     " + tokens.size() + " tokens, " + erroresLexicos + " error(es).");
-        if (hastaFase == 1) {
-            terminar(ed, todos, tokens, erroresLexicos, 0, salida::mostrarTokens);
-            return;
-        }
+        salida.log("1. Léxico:     " + tokens.size() + " tokens, " + erroresLexicos + " error(es).");
 
         // ---- Fase 2: análisis sintáctico
         AnalizadorSintactico sintactico = new AnalizadorSintactico(tokens, listaLexicos);
         Programa programa = sintactico.analizar();
         salida.mostrarArbol(programa);
         int erroresSintacticos = reportar(sintactico.getErrores(), todos);
-        salida.log("Sintáctico: " + programa.sentencias().size() + " sentencias, " + erroresSintacticos + " error(es).");
-        if (hastaFase == 2) {
-            terminar(ed, todos, tokens, erroresLexicos + erroresSintacticos, 0, salida::mostrarArbol);
-            return;
-        }
+        salida.log("2. Sintáctico: " + programa.sentencias().size() + " sentencias, " + erroresSintacticos + " error(es).");
         if (erroresLexicos + erroresSintacticos > 0) {
-            salida.log("Semántico:  no se ejecutó; primero corrige los errores léxicos y sintácticos.");
-            terminar(ed, todos, tokens, erroresLexicos + erroresSintacticos, 0, salida::mostrarErrores);
+            salida.log("3. Semántico:  no se ejecutó; primero corrige los errores léxicos y sintácticos.");
+            terminar(ed, todos, tokens, erroresLexicos + erroresSintacticos, 0);
             return;
         }
 
@@ -501,8 +487,8 @@ public class VentanaPrincipal extends JFrame {
         for (Simbolo s : semantico.getTabla().getHistorial()) salida.agregarSimbolo(s);
         int erroresSemanticos = reportar(semantico.getErrores(), todos);
         int advertencias = (int) semantico.getErrores().stream().filter(ErrorCompilacion::advertencia).count();
-        salida.log("Semántico:  " + erroresSemanticos + " error(es), " + advertencias + " advertencia(s).");
-        terminar(ed, todos, tokens, erroresSemanticos, advertencias, salida::mostrarSimbolos);
+        salida.log("3. Semántico:  " + erroresSemanticos + " error(es), " + advertencias + " advertencia(s).");
+        terminar(ed, todos, tokens, erroresSemanticos, advertencias);
     }
 
     /** Muestra los errores en la tabla y la consola. Devuelve cuántos son errores (sin contar advertencias). */
@@ -517,15 +503,17 @@ public class VentanaPrincipal extends JFrame {
         return errores;
     }
 
+    /** Subraya los errores en el editor y muestra la pestaña de errores, o la consola con el resumen. */
     private void terminar(PestanaEditor ed, List<ErrorCompilacion> todos, List<Token> tokens,
-                          int errores, int advertencias, Runnable mostrarSiTodoBien) {
+                          int errores, int advertencias) {
         ed.marcarErrores(todos, tokens);   // subrayado rojo/amarillo en el editor
         if (errores > 0) {
             salida.log("Resultado: con errores.");
             salida.mostrarErrores();
         } else {
-            salida.log(advertencias > 0 ? "Resultado: correcto, con advertencias." : "Resultado: correcto.");
-            mostrarSiTodoBien.run();
+            salida.log(advertencias > 0 ? "Resultado: compilado correctamente, con advertencias."
+                    : "Resultado: compilado correctamente.");
+            if (advertencias > 0) salida.mostrarErrores(); else salida.mostrarConsola();
         }
     }
 }
