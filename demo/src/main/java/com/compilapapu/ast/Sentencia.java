@@ -45,6 +45,29 @@ public sealed interface Sentencia extends Nodo {
         @Override public List<Nodo> hijos() { return cuerpo.hijos(); }
     }
 
+    /**
+     * piano = {C, D:8, E:8, F}   — lista de notas con letra, tocada por un instrumento.
+     * Cada nota es un {@link ElementoMusical.Evento} cuyas notas son letras (C, D#, Bb5...).
+     */
+    record Secuencia(String instrumento, List<ElementoMusical.Evento> notas, int linea, int columna)
+            implements Sentencia {
+        @Override public String etiqueta() { return instrumento + " = lista de " + notas.size() + " nota(s)"; }
+        @Override public List<Nodo> hijos() { return Nodo.lista(notas); }
+    }
+
+    /**
+     * repeticion { piano = {...}  bajo = {...} }   — las secuencias de adentro suenan juntas y se
+     * repiten sin fin; con repeticion x4 { ... } se repiten 4 veces.
+     *
+     * @param veces número de repeticiones, o null si es un bucle sin fin
+     */
+    record Bucle(Integer veces, List<Secuencia> secuencias, int linea, int columna) implements Sentencia {
+        @Override public String etiqueta() {
+            return veces == null ? "repeticion (sin fin)" : "repeticion x" + veces;
+        }
+        @Override public List<Nodo> hijos() { return Nodo.lista(secuencias); }
+    }
+
     /** si condicion { sentencias } sino { sentencias }   (sino es opcional, puede ser null) */
     record Si(Expresion condicion, List<Sentencia> entonces, List<Sentencia> sino, int linea, int columna)
             implements Sentencia {

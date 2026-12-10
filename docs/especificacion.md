@@ -1,6 +1,9 @@
 # Especificación del lenguaje
 
-Lenguaje para componer música de videojuegos independientes. Las notas se escriben como **grados numéricos de la escala** (1 = primera nota, 2 = segunda…), al estilo de la notación numérica.
+Lenguaje para componer música de videojuegos independientes. Las notas se pueden escribir de dos formas:
+
+- **Grados numéricos de la escala** (1 = primera nota, 2 = segunda…), al estilo de la notación numérica, dentro de pistas con nombre (sección 1).
+- **Letras** (C, D, E, F, G, A, B), en listas de notas que un instrumento toca una vez o en bucle con `repeticion` (sección 1.1). Es la forma más rápida de empezar.
 
 ---
 
@@ -47,6 +50,37 @@ bajo_1 triangular {
 }
 ```
 
+### 1.1 Forma rápida: notas con letra y `repeticion`
+
+```
+repeticion {
+    piano = {C, D, F, E}
+}
+```
+
+Con esto un piano toca do, re, fa, mi y lo repite **sin fin**, como la música de fondo de un videojuego.
+
+- **Notas:** `C D E F G A B` (do re mi fa sol la si), en mayúscula o minúscula. Se les puede agregar un sostenido `#` o un bemol `b` (`C#`, `Bb`) y una octava del 0 al 8 (`C5`, `G#3`). Sin octava, se usa la 4 (la del do central).
+- **Duración:** dos puntos y la figura, igual que con los grados: `:1` redonda (en 4/4 llena el compás), `:2` blanca, `:4` negra, `:8` corchea, `:16` semicorchea; un punto suma la mitad (`:4.`). Una nota sin duración hereda la de la anterior, y la primera es negra. Así, `{c, d, e, f}` son cuatro negras, un compás de 4/4, y en `{c:1, d:2, e:4, f:4}` la redonda llena un compás y blanca + negra + negra llenan el siguiente.
+- **Silencio y acordes:** `0` es un silencio y `[C, E, G]` un acorde: `{C:4, 0:4, [C, E, G]:2}`.
+- **Varios instrumentos:** dentro de una `repeticion` suenan todos juntos, y cada uno repite su lista por su cuenta.
+- **Repetir un número fijo de veces:** `repeticion x4 { ... }`.
+- **Sin bucle:** una lista fuera de `repeticion` (`piano = {C, E, G}`) se toca una sola vez.
+
+```
+titulo = "Tema del menú"
+tempo = 100
+compas = 4/4
+
+repeticion {
+    piano = {C:4, E:4, G:4, C5:4, B:2, G:2}         // 2 compases
+    bajo  = {C2:1}                                   // 1 compás: se repite 2 veces por cada vuelta del piano
+    ruido = {0:8, C:8, 0:8, C:8, 0:8, C:8, 0:8, C:8} // percusión en contratiempo
+}
+```
+
+Las dos formas se pueden mezclar en un mismo programa: las pistas con nombre, las listas y las repeticiones suenan juntas.
+
 ---
 
 ## 2. Tabla de tokens
@@ -61,11 +95,13 @@ bajo_1 triangular {
 | Palabras reservadas | KW_TRANSPONER | `transponer` | Desplaza un bloque de notas una cantidad de semitonos. |
 | Palabras reservadas | KW_SI | `si` | Inicio de una condición. |
 | Palabras reservadas | KW_SINO | `sino` | Alternativa de una condición. |
+| Palabras reservadas | KW_REPETICION | `repeticion` | Bucle: las listas de notas de adentro se repiten sin fin (o `x4` veces). |
 | Palabras reservadas | TIPO_DATO | `entero`, `texto`, `logico`, `frase` | Tipo de una variable. |
 | Palabras reservadas | INSTRUMENTO | `piano`, `guitarra`, `bajo`, `sintetizador`, `cuadrada`, `triangular`, `sierra`, `ruido` | Timbre de una pista; incluye ondas chiptune. |
 | Palabras reservadas | TONICA | `do`, `re`, `mi`, `fa`, `sol`, `la`, `si`, `fa#`, `sib` | Nota base de la escala. |
 | Palabras reservadas | MODO | `mayor`, `menor` | Modo de la escala. |
 | Elementos musicales | NOTA | `1`, `5^`, `3_`, `4#`, `7b`, `1^^` | Grado de la escala, con alteración y octava opcionales. |
+| Elementos musicales | NOTA_LETRA | `C`, `d`, `F#`, `Bb`, `G3`, `c#5` | Nota con letra (A a G), con alteración y octava (0 a 8) opcionales. Se usa en las listas de notas. |
 | Elementos musicales | SILENCIO | `0` | Pausa. |
 | Elementos musicales | DURACION | `:4`, `:8`, `:2.` | Figura rítmica con puntillo opcional. |
 | Elementos musicales | CIFRA_COMPAS | `4/4`, `3/4`, `6/8` | Pulsos por compás y unidad de tiempo. |
@@ -98,8 +134,8 @@ Cada tipo de token tiene un **código numérico** (`TipoToken.codigo()`) que la 
 
 | Categoría | Códigos | Tokens |
 |---|---|---|
-| Palabra reservada | 101–112 | 101 `KW_TITULO`, 102 `KW_TEMPO`, 103 `KW_COMPAS`, 104 `KW_ESCALA`, 105 `KW_REPETIR`, 106 `KW_TRANSPONER`, 107 `KW_SI`, 108 `KW_SINO`, 109 `TIPO_DATO`, 110 `INSTRUMENTO`, 111 `TONICA`, 112 `MODO` |
-| Elemento musical | 201–205 | 201 `NOTA`, 202 `SILENCIO`, 203 `DURACION`, 204 `CIFRA_COMPAS`, 205 `DINAMICA` |
+| Palabra reservada | 101–113 | 101 `KW_TITULO`, 102 `KW_TEMPO`, 103 `KW_COMPAS`, 104 `KW_ESCALA`, 105 `KW_REPETIR`, 106 `KW_TRANSPONER`, 107 `KW_SI`, 108 `KW_SINO`, 109 `TIPO_DATO`, 110 `INSTRUMENTO`, 111 `TONICA`, 112 `MODO`, 113 `KW_REPETICION` |
+| Elemento musical | 201–206 | 201 `NOTA`, 202 `SILENCIO`, 203 `DURACION`, 204 `CIFRA_COMPAS`, 205 `DINAMICA`, 206 `NOTA_LETRA` |
 | Literal | 301–304 | 301 `ENTERO`, 302 `REPETICION`, 303 `CADENA`, 304 `BOOLEANO` |
 | Identificador | 401 | 401 `ID` |
 | Operador | 501–515 | 501 `OP_ASIG`, 502 `OP_SUMA`, 503 `OP_RESTA`, 504 `OP_MULT`, 505 `OP_DIV`, 506 `OP_IGUAL`, 507 `OP_DIFERENTE`, 508 `OP_MENOR`, 509 `OP_MAYOR`, 510 `OP_MENOR_IGUAL`, 511 `OP_MAYOR_IGUAL`, 512 `OP_Y`, 513 `OP_O`, 514 `OP_NO`, 515 `LIGADURA` |
@@ -118,6 +154,7 @@ DURACION        → :(1|2|4|8|16)\.?
 CIFRA_COMPAS    → [1-9][0-9]*/(1|2|4|8|16)          (sin espacios)
 ENTERO          → [89] | [0-9][0-9]+
 REPETICION      → x[1-9][0-9]*
+NOTA_LETRA      → [A-Ga-g](#|b)?[0-8]?
 TONICA          → (do|re|mi|fa|sol|la|si)(#|b)?
 CADENA          → "[^"\n]*"
 ID              → [a-zA-Z_][a-zA-Z0-9_]*
@@ -137,6 +174,7 @@ Las palabras reservadas, instrumentos, modos, dinámicas, tipos, booleanos y ope
 5. **Barra diagonal.** Dígitos, `/` y dígitos, todo pegado, es una cifra de compás: `8/2`. Si después de la `/` no hay un dígito, la `/` es una división (o el inicio de un comentario `//`). Para dividir números se escriben espacios: `8 / 2`.
 6. **Mayúsculas y minúsculas se distinguen.** `tempo` es palabra reservada y `Tempo` es un ID.
 7. **Bemol y octava abajo.** Una nota que termina en `b` o `_` no puede ir pegada a una letra o dígito: `7b` es una nota, pero `7bajo` es la nota `7` seguida del ID `bajo`. Si pasa, la nota se acorta un carácter a la vez hasta que quede separada.
+8. **Notas con letra.** Una letra de la A a la G sola (o con `b`, `#` y una octava) es NOTA_LETRA, en mayúscula o minúscula: `c`, `Bb` y `g3` son notas, no nombres de variable; `cb` es do bemol. Con más letras ya es un ID (`cama`, `bajo_1`). La excepción es `f` sola, que sigue siendo la dinámica *forte*; dentro de una lista de notas el sintáctico la toma como la nota F (`F`, `f#` y `fb` siempre son notas).
 
 ### Errores léxicos
 
@@ -166,6 +204,12 @@ sentencia       → KW_TITULO '=' expresion
                 | ID '=' expresion
                 | ID INSTRUMENTO bloqueMusical
                 | siGlobal
+                | KW_REPETICION REPETICION? '{' secuencia* '}'
+                | secuencia
+
+secuencia       → INSTRUMENTO '=' '{' ( notaDeLista ( ',' notaDeLista )* )? '}'
+notaDeLista     → ( notaLetra | SILENCIO | '[' notaLetra ( ',' notaLetra )* ']' ) DURACION?
+notaLetra       → NOTA_LETRA | DINAMICA          (solo "f", que en una lista es la nota F)
 
 tonica          → TONICA | KW_SI
 
@@ -209,6 +253,7 @@ argumentos      → expresion ( ',' expresion )*
 - Si falta un token al final de una línea (por ejemplo `escala = do` sin `mayor`), el error se marca justo después del último token de esa línea, no en la línea siguiente.
 - Si el analizador léxico ya reportó un error en ese lugar, no se agrega un error sintáctico que solo sería su consecuencia.
 - `repetir { … }`, `transponer { … }` y `si { … }` sin valor reportan qué falta y se sigue analizando el bloque.
+- En una lista de notas, `{C D E}` reporta la coma que falta, `{C, D,}` la coma que sobra y `piano {C, D}` el `=` que falta, y en los tres casos se sigue leyendo la lista. Un error en una nota se salta hasta la siguiente coma.
 
 ---
 
@@ -277,3 +322,12 @@ argumentos      → expresion ( ',' expresion )*
 24. *Advertencia:* pista vacía o con el último compás incompleto.
 25. *Advertencia:* las pistas duran distinto, así que la más corta se queda en silencio al final.
 26. *Advertencia:* las ramas de un `si` musical duran distinto.
+
+### Listas de notas y `repeticion`
+27. En una lista de notas solo van notas con letra, silencios (`0`) y acordes; una dinámica distinta de `f` (por ejemplo `mf`) es un error.
+28. Las listas de notas se cuentan como pistas sin nombre: aparecen en la tabla de símbolos como `instrumento (línea:columna)`, y las reglas 11 y 25 se les aplican igual.
+29. *Advertencia:* lista de notas vacía, o `repeticion` sin instrumentos.
+30. *Advertencia:* si las notas de una lista no suman compases completos (en 4/4, un múltiplo de 4 negras), el último compás queda incompleto.
+31. *Advertencia:* dentro de una `repeticion`, si la lista más larga no dura un múltiplo de otra, al repetirse se van desfasando. Si es múltiplo (por ejemplo un bajo de un compás bajo una melodía de dos), no hay advertencia.
+32. Las listas de una `repeticion` sin número no terminan, así que no se comparan con la duración de las demás pistas (regla 25). Con `repeticion x4`, cada lista dura 4 veces lo que suma.
+33. La escala solo afecta a las notas escritas como grados. Si el programa solo usa notas con letra, no se advierte que falta la escala.

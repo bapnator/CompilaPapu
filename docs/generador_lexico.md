@@ -10,7 +10,7 @@ CompilaPapu tiene **su propio generador**, escrito desde cero en el paquete `gen
 
 ```mermaid
 flowchart LR
-    E[/"Especificación<br>EspecificacionRitmo.java<br>(54 reglas ER → acción)"/] --> P["<b>ParserER</b><br>texto de la ER → árbol"]
+    E[/"Especificación<br>EspecificacionRitmo.java<br>(56 reglas ER → acción)"/] --> P["<b>ParserER</b><br>texto de la ER → árbol"]
     P --> T["<b>AFND</b><br>método de Thompson"]
     T --> D["<b>AFD</b><br>construcción de subconjuntos"]
     D --> M["<b>AFD mínimo</b><br>algoritmo de Moore"]
@@ -55,38 +55,40 @@ flowchart LR
 | 20 | KW_TRANSPONER | `transponer` | token KW_TRANSPONER |  |
 | 21 | KW_SI | `si` | token KW_SI |  |
 | 22 | KW_SINO | `sino` | token KW_SINO |  |
-| 23 | TIPO_DATO | `entero\|texto\|logico\|frase` | token TIPO_DATO |  |
-| 24 | BOOLEANO | `verdadero\|falso` | token BOOLEANO |  |
-| 25 | OP_Y | `y` | token OP_Y |  |
-| 26 | OP_O | `o` | token OP_O |  |
-| 27 | OP_NO | `no` | token OP_NO |  |
-| 28 | INSTRUMENTO | `piano\|guitarra\|bajo\|sintetizador\|cuadrada\|triangular\|sierra\|ruido` | token INSTRUMENTO |  |
-| 29 | MODO | `mayor\|menor` | token MODO |  |
-| 30 | DINAMICA | `pp\|p\|mp\|mf\|f\|ff` | token DINAMICA |  |
-| 31 | TONICA | `(do\|re\|mi\|fa\|sol\|la\|si)(#\|b)?` | token TONICA |  |
-| 32 | REPETICION | `x[1-9][0-9]*` | token REPETICION |  |
-| 33 | ID | `[a-zA-Z_][a-zA-Z0-9_]*` | token ID |  |
-| 34 | OP_IGUAL | `==` | token OP_IGUAL |  |
-| 35 | OP_ASIG | `=` | token OP_ASIG |  |
-| 36 | OP_DIFERENTE | `!=` | token OP_DIFERENTE |  |
-| 37 | ERROR_EXCLAMACION | `!` | error léxico |  |
-| 38 | OP_MENOR_IGUAL | `<=` | token OP_MENOR_IGUAL |  |
-| 39 | OP_MAYOR_IGUAL | `>=` | token OP_MAYOR_IGUAL |  |
-| 40 | OP_MENOR | `<` | token OP_MENOR |  |
-| 41 | OP_MAYOR | `>` | token OP_MAYOR |  |
-| 42 | OP_SUMA | `\+` | token OP_SUMA |  |
-| 43 | OP_RESTA | `-` | token OP_RESTA |  |
-| 44 | OP_MULT | `\*` | token OP_MULT |  |
-| 45 | OP_DIV | `/` | token OP_DIV |  |
-| 46 | LIGADURA | `~` | token LIGADURA |  |
-| 47 | BARRA_COMPAS | `\\|` | token BARRA_COMPAS |  |
-| 48 | LLAVE_IZQ | `{` | token LLAVE_IZQ |  |
-| 49 | LLAVE_DER | `}` | token LLAVE_DER |  |
-| 50 | CORCHETE_IZQ | `\[` | token CORCHETE_IZQ |  |
-| 51 | CORCHETE_DER | `\]` | token CORCHETE_DER |  |
-| 52 | PAR_IZQ | `\(` | token PAR_IZQ |  |
-| 53 | PAR_DER | `\)` | token PAR_DER |  |
-| 54 | COMA | `,` | token COMA |  |
+| 23 | KW_REPETICION | `repeticion` | token KW_REPETICION |  |
+| 24 | TIPO_DATO | `entero\|texto\|logico\|frase` | token TIPO_DATO |  |
+| 25 | BOOLEANO | `verdadero\|falso` | token BOOLEANO |  |
+| 26 | OP_Y | `y` | token OP_Y |  |
+| 27 | OP_O | `o` | token OP_O |  |
+| 28 | OP_NO | `no` | token OP_NO |  |
+| 29 | INSTRUMENTO | `piano\|guitarra\|bajo\|sintetizador\|cuadrada\|triangular\|sierra\|ruido` | token INSTRUMENTO |  |
+| 30 | MODO | `mayor\|menor` | token MODO |  |
+| 31 | DINAMICA | `pp\|p\|mp\|mf\|f\|ff` | token DINAMICA |  |
+| 32 | TONICA | `(do\|re\|mi\|fa\|sol\|la\|si)(#\|b)?` | token TONICA |  |
+| 33 | REPETICION | `x[1-9][0-9]*` | token REPETICION |  |
+| 34 | NOTA_LETRA | `[A-Ga-g](#\|b)?[0-8]?` | token NOTA_LETRA |  |
+| 35 | ID | `[a-zA-Z_][a-zA-Z0-9_]*` | token ID |  |
+| 36 | OP_IGUAL | `==` | token OP_IGUAL |  |
+| 37 | OP_ASIG | `=` | token OP_ASIG |  |
+| 38 | OP_DIFERENTE | `!=` | token OP_DIFERENTE |  |
+| 39 | ERROR_EXCLAMACION | `!` | error léxico |  |
+| 40 | OP_MENOR_IGUAL | `<=` | token OP_MENOR_IGUAL |  |
+| 41 | OP_MAYOR_IGUAL | `>=` | token OP_MAYOR_IGUAL |  |
+| 42 | OP_MENOR | `<` | token OP_MENOR |  |
+| 43 | OP_MAYOR | `>` | token OP_MAYOR |  |
+| 44 | OP_SUMA | `\+` | token OP_SUMA |  |
+| 45 | OP_RESTA | `-` | token OP_RESTA |  |
+| 46 | OP_MULT | `\*` | token OP_MULT |  |
+| 47 | OP_DIV | `/` | token OP_DIV |  |
+| 48 | LIGADURA | `~` | token LIGADURA |  |
+| 49 | BARRA_COMPAS | `\\|` | token BARRA_COMPAS |  |
+| 50 | LLAVE_IZQ | `{` | token LLAVE_IZQ |  |
+| 51 | LLAVE_DER | `}` | token LLAVE_DER |  |
+| 52 | CORCHETE_IZQ | `\[` | token CORCHETE_IZQ |  |
+| 53 | CORCHETE_DER | `\]` | token CORCHETE_DER |  |
+| 54 | PAR_IZQ | `\(` | token PAR_IZQ |  |
+| 55 | PAR_DER | `\)` | token PAR_DER |  |
+| 56 | COMA | `,` | token COMA |  |
 
 **Reglas para resolver conflictos**, las mismas que usan Flex y JFlex:
 1. **Lexema más largo.** Se avanza por el AFD mientras haya transición, recordando el último estado final por el que se pasó. Por eso `4/4` es CIFRA_COMPAS y no NOTA seguida de `/`.
@@ -99,10 +101,10 @@ flowchart LR
 
 | Etapa | Estados |
 |---|---|
-| AFND de Thompson | 667 |
-| AFD por subconjuntos | 211 |
-| **AFD mínimo** | **171** (4160 transiciones) |
-| Alfabeto | 57 clases de caracteres (en lugar de 65 536 caracteres) |
+| AFND de Thompson | 701 |
+| AFD por subconjuntos | 220 |
+| **AFD mínimo** | **180** (4528 transiciones) |
+| Alfabeto | 58 clases de caracteres (en lugar de 65 536 caracteres) |
 
 La construcción completa tarda menos de 0.1 segundos y se hace una sola vez, la primera vez que se usa.
 
@@ -116,8 +118,8 @@ Se compararon token por token y error por error:
 
 | Prueba | Resultado |
 |---|---|
-| Los 4 archivos de `ejemplos/` | Idénticos |
-| 200 000 textos aleatorios (combinaciones de notas, palabras, operadores, `b`, `_`, `/`, `"`, caracteres inválidos, etc.) | **0 diferencias** |
+| Los 4 archivos de `ejemplos/` y programas con notas con letra y `repeticion` | Idénticos |
+| 200 000 textos aleatorios (combinaciones de notas, notas con letra como `C#5` o `Bb`, palabras, operadores, `b`, `_`, `/`, `"`, caracteres inválidos, etc.) | **0 diferencias** |
 
 Que los dos coincidan demuestra que las ER de la especificación describen exactamente lo que hace el analizador escrito a mano.
 

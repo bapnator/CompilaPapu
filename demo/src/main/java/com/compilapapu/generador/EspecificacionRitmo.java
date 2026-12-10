@@ -64,6 +64,7 @@ public final class EspecificacionRitmo {
                 Regla.token(KW_TRANSPONER, "transponer"),
                 Regla.token(KW_SI, "si"),
                 Regla.token(KW_SINO, "sino"),
+                Regla.token(KW_REPETICION, "repeticion"),
                 Regla.token(TIPO_DATO, "entero|texto|logico|frase"),
                 Regla.token(BOOLEANO, "verdadero|falso"),
                 Regla.token(OP_Y, "y"),
@@ -75,6 +76,8 @@ public final class EspecificacionRitmo {
 
                 Regla.token(TONICA, "(do|re|mi|fa|sol|la|si)(#|b)?"),
                 Regla.token(REPETICION, "x[1-9][0-9]*"),
+                // después de DINAMICA: "f" sola es forte; "f#", "fb" y "F" son notas
+                Regla.token(NOTA_LETRA, "[A-Ga-g](#|b)?[0-8]?"),
                 Regla.token(ID, "[a-zA-Z_][a-zA-Z0-9_]*"),
 
                 // ---- operadores

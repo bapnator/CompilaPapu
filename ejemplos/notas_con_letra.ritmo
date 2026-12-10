@@ -1,0 +1,12 @@
+// ===== Notas con letra y repeticion =====
+// Forma rápida: cada instrumento toca su lista de notas,
+// y "repeticion" las repite sin fin, como la música de un menú.
+titulo = "Tema del menú"
+tempo = 100
+compas = 4/4
+
+repeticion {
+    piano = {C:4, E:4, G:4, C5:4, B:2, G:2}         // 2 compases
+    bajo  = {C2:1}                                   // 1 compás: suena 2 veces por cada vuelta del piano
+    ruido = {0:8, C:8, 0:8, C:8, 0:8, C:8, 0:8, C:8} // percusión en contratiempo
+}

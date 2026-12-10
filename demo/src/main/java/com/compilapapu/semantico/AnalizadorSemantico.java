@@ -56,8 +56,13 @@ public class AnalizadorSemantico {
     private boolean hayMusica = false;
     private int profundidadSi = 0;
 
-    private final List<Sentencia.Pista> pistas = new ArrayList<>();
-    private final List<Integer> duracionesPistas = new ArrayList<>();
+    /** Pistas que terminan (con nombre, o listas de notas fuera de un bucle sin fin), con su duración. */
+    private record PistaFinita(Nodo nodo, String nombre, Integer duracion) { }
+    private final List<PistaFinita> pistas = new ArrayList<>();
+    private int buclesSinFin = 0;
+    /** Si alguna nota se escribió como grado (1-7): solo entonces importa la escala. */
+    private boolean usaGrados = false;
+    private static final java.util.regex.Pattern NOTA_LETRA = java.util.regex.Pattern.compile("[A-Ga-g](#|b)?[0-8]?");
 
     /** Resultado de analizar una expresión: su tipo y lo que se sabe de su valor al compilar. */
     private record Valor(Tipo tipo, Object constante, InfoMusica musica) {
@@ -130,6 +135,11 @@ public class AnalizadorSemantico {
             asignacion(a);
         } else if (s instanceof Sentencia.Pista p) {
             pista(p);
+        } else if (s instanceof Sentencia.Secuencia sq) {
+            Integer d = secuencia(sq, "lista de notas");
+            pistas.add(new PistaFinita(sq, "'" + sq.instrumento() + "' de la línea " + sq.linea(), d));
+        } else if (s instanceof Sentencia.Bucle b) {
+            bucle(b);
         } else if (s instanceof Sentencia.Si si) {
             verificarCondicion(si.condicion());
             bloqueSentencias(si.entonces(), "si (línea " + si.linea() + ")");
@@ -230,8 +240,80 @@ public class AnalizadorSemantico {
             advertencia(p, "El último compás de la pista '" + p.nombre() + "' suma " + formatearTiempos(m.acc)
                     + " tiempos y en " + cifraCompas + " debe sumar " + formatearTiempos(unidadesCompas));
         }
-        pistas.add(p);
-        duracionesPistas.add(m.total);
+        pistas.add(new PistaFinita(p, "'" + p.nombre() + "'", m.total));
+    }
+
+    /**
+     * piano = {C, D, E, F}: verifica las notas y devuelve cuánto dura la lista (en unidades),
+     * o null si no se puede saber. Se registra en la tabla de símbolos como una pista sin nombre.
+     */
+    private Integer secuencia(Sentencia.Secuencia sq, String descripcion) {
+        hayMusica = true;
+        String nombre = sq.instrumento() + " (" + sq.linea() + ":" + sq.columna() + ")";
+        if (tabla.buscar(nombre) == null) {
+            Simbolo s = new Simbolo(nombre, PISTA, null, tabla.nombreAmbitoActual(), tabla.nivelActual(),
+                    sq.linea(), sq.columna(), "instrumento: " + sq.instrumento() + ", " + descripcion);
+            s.marcarUsado();
+            s.setInicializado(true);
+            tabla.declarar(s);
+        }
+
+        Medidor m = new Medidor();
+        for (ElementoMusical.Evento ev : sq.notas()) {
+            for (String nota : ev.notas()) {
+                if (!ev.esSilencio() && !NOTA_LETRA.matcher(nota).matches()) {
+                    error(ev, "'" + nota + "' es una dinámica, no una nota; en la lista usa C, D, E, F, G, A o B");
+                }
+            }
+            evento(ev, m);
+        }
+        if (sq.notas().isEmpty()) {
+            advertencia(sq, "La lista de notas de '" + sq.instrumento() + "' está vacía");
+        } else if (m.total != null && m.total % unidadesCompas != 0) {
+            advertencia(sq, "Las notas de '" + sq.instrumento() + "' suman " + formatearTiempos(m.total)
+                    + " tiempos y en " + cifraCompas + " cada compás tiene " + formatearTiempos(unidadesCompas)
+                    + ": el último compás queda incompleto");
+        }
+        return m.total;
+    }
+
+    /**
+     * repeticion { ... } o repeticion x4 { ... }: las listas de adentro suenan juntas y cada una
+     * se repite por su cuenta. Si una no dura un múltiplo de la otra, se van desfasando.
+     */
+    private void bucle(Sentencia.Bucle b) {
+        hayMusica = true;
+        if (b.secuencias().isEmpty()) {
+            advertencia(b, "La repetición está vacía; agrega instrumentos, por ejemplo: piano = {C, D, E, F}");
+        }
+        String descripcion = b.veces() == null ? "se repite sin fin" : "se repite " + b.veces() + " veces";
+        List<Integer> duraciones = new ArrayList<>();
+        for (Sentencia.Secuencia sq : b.secuencias()) duraciones.add(secuencia(sq, descripcion));
+
+        int iMax = -1;
+        for (int i = 0; i < duraciones.size(); i++) {
+            Integer d = duraciones.get(i);
+            if (d != null && d > 0 && (iMax < 0 || d > duraciones.get(iMax))) iMax = i;
+        }
+        for (int i = 0; i < duraciones.size(); i++) {
+            Integer d = duraciones.get(i);
+            if (iMax < 0 || d == null || d == 0 || duraciones.get(iMax) % d == 0) continue;
+            Sentencia.Secuencia sq = b.secuencias().get(i), larga = b.secuencias().get(iMax);
+            advertencia(sq, "En la repetición, '" + sq.instrumento() + "' dura " + formatearTiempos(d) + " tiempos y '"
+                    + larga.instrumento() + "' dura " + formatearTiempos(duraciones.get(iMax))
+                    + "; como no es múltiplo, al repetirse se van desfasando");
+        }
+
+        if (b.veces() == null) {
+            buclesSinFin++;
+        } else {
+            for (int i = 0; i < duraciones.size(); i++) {
+                Integer d = duraciones.get(i);
+                Sentencia.Secuencia sq = b.secuencias().get(i);
+                pistas.add(new PistaFinita(sq, "'" + sq.instrumento() + "' de la línea " + sq.linea(),
+                        d == null ? null : d * b.veces()));
+            }
+        }
     }
 
     private void bloqueSentencias(List<Sentencia> sentencias, String nombreAmbito) {
@@ -246,22 +328,21 @@ public class AnalizadorSemantico {
         reportarNoUsados(tabla.cerrarAmbito()); // ámbito global
 
         if (declTitulo == null) advertencia(1, 1, "La pieza no tiene título (titulo = \"...\")");
-        if (pistas.isEmpty()) {
+        if (pistas.isEmpty() && buclesSinFin == 0) {
             advertencia(1, 1, "El programa no tiene pistas, así que no sonará nada");
             return;
         }
         if (declTempo == null) advertencia(1, 1, "No se declaró el tempo; se usará 120 BPM");
         if (declCompas == null) advertencia(1, 1, "No se declaró el compás; se usará 4/4");
-        if (declEscala == null) advertencia(1, 1, "No se declaró la escala; se usará do mayor");
+        if (declEscala == null && usaGrados) advertencia(1, 1, "No se declaró la escala; se usará do mayor");
 
-        // Todas las pistas deberían durar lo mismo
+        // Las pistas que terminan deberían durar lo mismo (las de un bucle sin fin no terminan)
         Integer maxima = null;
-        for (Integer d : duracionesPistas) if (d != null && (maxima == null || d > maxima)) maxima = d;
-        for (int i = 0; i < pistas.size(); i++) {
-            Integer d = duracionesPistas.get(i);
+        for (PistaFinita p : pistas) if (p.duracion() != null && (maxima == null || p.duracion() > maxima)) maxima = p.duracion();
+        for (PistaFinita p : pistas) {
+            Integer d = p.duracion();
             if (d != null && maxima != null && d < maxima) {
-                Sentencia.Pista p = pistas.get(i);
-                advertencia(p, "La pista '" + p.nombre() + "' dura " + formatearTiempos(d)
+                advertencia(p.nodo(), "La pista " + p.nombre() + " dura " + formatearTiempos(d)
                         + " tiempos y la más larga dura " + formatearTiempos(maxima) + "; se quedará en silencio al final");
             }
         }
@@ -614,6 +695,7 @@ public class AnalizadorSemantico {
         m.previa = unidades;
 
         for (String nota : ev.notas()) {
+            if (nota.charAt(0) >= '1' && nota.charAt(0) <= '7') usaGrados = true;
             long octavas = nota.chars().filter(ch -> ch == '^' || ch == '_').count();
             if (octavas > MAX_OCTAVAS) {
                 error(ev, "La nota '" + nota + "' está fuera de rango: máximo " + MAX_OCTAVAS

@@ -44,7 +44,7 @@ Dentro de una cadena `"..."` o de un comentario `// ...` se acepta además cualq
 
 **b) Alfabeto de tokens, usado por el analizador sintáctico:**
 
-Para el sintáctico, cada token es un solo símbolo. Su alfabeto es el conjunto de **46 terminales** de la gramática (sección 5.2): `KW_TEMPO`, `OP_ASIG`, `NOTA`, `ID`, `FIN`, etc.
+Para el sintáctico, cada token es un solo símbolo. Su alfabeto es el conjunto de **48 terminales** de la gramática (sección 5.2): `KW_TEMPO`, `OP_ASIG`, `NOTA`, `ID`, `FIN`, etc.
 
 ### 1.2 Cadenas
 
@@ -155,6 +155,7 @@ Las ER de todos los tokens están en la [sección 3 de la especificación](espec
 | CIFRA_COMPAS | `[1-9][0-9]*/(1\|2\|4\|8\|16)` | Un numerador sin ceros a la izquierda, `/` y una figura válida |
 | ENTERO | `[89]\|[0-9][0-9]+` | Los dígitos del 1 al 7 solos ya son NOTA, así que un entero es 8, 9 o dos dígitos o más |
 | REPETICION | `x[1-9][0-9]*` | Una `x` seguida de un número positivo |
+| NOTA_LETRA | `[A-Ga-g](#\|b)?[0-8]?` | Una letra de la A a la G (mayúscula o minúscula), una alteración opcional y una octava opcional del 0 al 8 |
 | CADENA | `"[^"\n]*"` | Comillas que encierran cualquier cosa excepto comillas o salto de línea |
 
 ### 2.3 Aplicaciones: generar cadenas desde una ER, y una ER desde cadenas
@@ -481,14 +482,14 @@ flowchart LR
     q2 -->|"[^\n]"| q2
 ```
 
-**El analizador léxico completo.** Las 54 reglas de la especificación (tokens, palabras reservadas, operadores y reglas de error) se combinan en un solo AFND con un estado inicial nuevo, que tiene una transición ε hacia el AFND de cada regla:
+**El analizador léxico completo.** Las 56 reglas de la especificación (tokens, palabras reservadas, operadores y reglas de error) se combinan en un solo AFND con un estado inicial nuevo, que tiene una transición ε hacia el AFND de cada regla:
 
 | Etapa | Estados |
 |---|---|
-| AFND (Thompson) | 667 |
-| AFD (subconjuntos) | 211 |
-| AFD mínimo | **171** (con 4160 transiciones) |
-| Alfabeto | 57 clases de caracteres |
+| AFND (Thompson) | 701 |
+| AFD (subconjuntos) | 220 |
+| AFD mínimo | **180** (con 4528 transiciones) |
+| Alfabeto | 58 clases de caracteres |
 
 Cuando un estado final reconoce varias reglas, gana la que aparece primero (por eso las palabras reservadas van antes que ID). Al recorrer el texto se aplica la **regla del lexema más largo**: se avanza mientras haya transición y se regresa al último estado final por el que se pasó.
 
@@ -567,10 +568,10 @@ Por ejemplo, `sentencia → ID '=' expresion | ID INSTRUMENTO bloqueMusical` emp
 
 **G = (V, T, P, programa)** con:
 
-- **V** (42 no terminales): `programa`, `sentencias`, `sentencia`, `inicializacion`, `restoId`, `tonica`, `siGlobal`, `sinoGlobal`, `restoSinoGlobal`, `bloqueMusical`, `elementos`, `elemento`, `veces`, `siMusical`, `sinoMusical`, `restoSinoMusical`, `evento`, `sonido`, `duracionOpcional`, `acorde`, `masNotas`, `llamadaOpcional`, `argumentosOpcional`, `argumentos`, `masArgumentos`, `expresion`, `disyuncion`, `restoDisyuncion`, `conjuncion`, `restoConjuncion`, `negacion`, `comparacion`, `restoComparacion`, `opComparacion`, `suma`, `restoSuma`, `opSuma`, `producto`, `restoProducto`, `opProducto`, `unario`, `primario`
-- **T** (46 terminales): `FIN`, `KW_TITULO`, `OP_ASIG`, `KW_TEMPO`, `KW_COMPAS`, `CIFRA_COMPAS`, `KW_ESCALA`, `MODO`, `TIPO_DATO`, `ID`, `INSTRUMENTO`, `TONICA`, `KW_SI`, `LLAVE_IZQ`, `LLAVE_DER`, `KW_SINO`, `DINAMICA`, `BARRA_COMPAS`, `LIGADURA`, `KW_REPETIR`, `KW_TRANSPONER`, `REPETICION`, `NOTA`, `SILENCIO`, `DURACION`, `CORCHETE_IZQ`, `CORCHETE_DER`, `COMA`, `PAR_IZQ`, `PAR_DER`, `OP_O`, `OP_Y`, `OP_NO`, `OP_IGUAL`, `OP_DIFERENTE`, `OP_MENOR`, `OP_MAYOR`, `OP_MENOR_IGUAL`, `OP_MAYOR_IGUAL`, `OP_SUMA`, `OP_RESTA`, `OP_MULT`, `OP_DIV`, `ENTERO`, `CADENA`, `BOOLEANO`
+- **V** (51 no terminales): `programa`, `sentencias`, `sentencia`, `inicializacion`, `restoId`, `tonica`, `siGlobal`, `sinoGlobal`, `restoSinoGlobal`, `bloqueMusical`, `elementos`, `elemento`, `veces`, `siMusical`, `sinoMusical`, `restoSinoMusical`, `evento`, `sonido`, `duracionOpcional`, `acorde`, `masNotas`, `llamadaOpcional`, `argumentosOpcional`, `argumentos`, `masArgumentos`, `expresion`, `disyuncion`, `restoDisyuncion`, `conjuncion`, `restoConjuncion`, `negacion`, `comparacion`, `restoComparacion`, `opComparacion`, `suma`, `restoSuma`, `opSuma`, `producto`, `restoProducto`, `opProducto`, `unario`, `primario`, `vecesBucle`, `secuenciasBucle`, `secuencia`, `listaNotas`, `masNotasLista`, `notaDeLista`, `sonidoLetra`, `notaLetra`, `masNotasLetra`
+- **T** (48 terminales): `FIN`, `KW_TITULO`, `OP_ASIG`, `KW_TEMPO`, `KW_COMPAS`, `CIFRA_COMPAS`, `KW_ESCALA`, `MODO`, `TIPO_DATO`, `ID`, `INSTRUMENTO`, `TONICA`, `KW_SI`, `LLAVE_IZQ`, `LLAVE_DER`, `KW_SINO`, `DINAMICA`, `BARRA_COMPAS`, `LIGADURA`, `KW_REPETIR`, `KW_TRANSPONER`, `REPETICION`, `NOTA`, `SILENCIO`, `DURACION`, `CORCHETE_IZQ`, `CORCHETE_DER`, `COMA`, `PAR_IZQ`, `PAR_DER`, `OP_O`, `OP_Y`, `OP_NO`, `OP_IGUAL`, `OP_DIFERENTE`, `OP_MENOR`, `OP_MAYOR`, `OP_MENOR_IGUAL`, `OP_MAYOR_IGUAL`, `OP_SUMA`, `OP_RESTA`, `OP_MULT`, `OP_DIV`, `ENTERO`, `CADENA`, `BOOLEANO`, `KW_REPETICION`, `NOTA_LETRA`
 - **S** = `programa`
-- **P** (93 producciones):
+- **P** (112 producciones). Las producciones 94 a 112 son las de `repeticion` y las listas de notas con letra; se agregaron al final para no cambiar la numeración de las demás:
 
 | # | Producción |
 |---|---|
@@ -667,6 +668,25 @@ Por ejemplo, `sentencia → ID '=' expresion | ID INSTRUMENTO bloqueMusical` emp
 | 91 | `primario → ID llamadaOpcional` |
 | 92 | `primario → PAR_IZQ expresion PAR_DER` |
 | 93 | `primario → bloqueMusical` |
+| 94 | `sentencia → KW_REPETICION vecesBucle LLAVE_IZQ secuenciasBucle LLAVE_DER` |
+| 95 | `sentencia → secuencia` |
+| 96 | `vecesBucle → REPETICION` |
+| 97 | `vecesBucle → ε` |
+| 98 | `secuenciasBucle → secuencia secuenciasBucle` |
+| 99 | `secuenciasBucle → ε` |
+| 100 | `secuencia → INSTRUMENTO OP_ASIG LLAVE_IZQ listaNotas LLAVE_DER` |
+| 101 | `listaNotas → notaDeLista masNotasLista` |
+| 102 | `listaNotas → ε` |
+| 103 | `masNotasLista → COMA notaDeLista masNotasLista` |
+| 104 | `masNotasLista → ε` |
+| 105 | `notaDeLista → sonidoLetra duracionOpcional` |
+| 106 | `sonidoLetra → notaLetra` |
+| 107 | `sonidoLetra → SILENCIO` |
+| 108 | `sonidoLetra → CORCHETE_IZQ notaLetra masNotasLetra CORCHETE_DER` |
+| 109 | `notaLetra → NOTA_LETRA` |
+| 110 | `notaLetra → DINAMICA` |
+| 111 | `masNotasLetra → COMA notaLetra masNotasLetra` |
+| 112 | `masNotasLetra → ε` |
 
 La gramática está en el código, en `gramatica/GramaticaRitmo.java`, y el analizador sintáctico la implementa con un método por cada no terminal.
 
@@ -770,7 +790,7 @@ Todas las producciones son de la forma A → BC o A → a. La FNC sirve, por eje
 | 5. Terminales en cuerpos largos | a ↦ T_a, con T_a → a |
 | 6. Cuerpos de más de dos símbolos | A → X1 X2 X3 ↦ A → X1 A_1, A_1 → X2 X3. Si dos producciones terminan igual, comparten el no terminal nuevo |
 
-Al final se verifica que todas las producciones cumplan la forma. Para la gramática de `.ritmo` (93 producciones) resultan **281 producciones en FNC**.
+Al final se verifica que todas las producciones cumplan la forma. Para la gramática de `.ritmo` (112 producciones) resultan **337 producciones en FNC**.
 
 **Algoritmo CYK.** Con la gramática en FNC, `gramatica/CYK.java` decide si una cadena w = a1 … an pertenece a L(G) llenando una tabla triangular, de abajo hacia arriba:
 
@@ -914,6 +934,7 @@ flowchart TD
 3. **Comparaciones no asociativas.** `restoComparacion → opComparacion suma | ε` permite **una** sola comparación: `a < b < c` es un error.
 4. **"Else colgante".** En `si a si b X sino Y`, ¿el `sino` es del primer `si` o del segundo? En `.ritmo` los bloques llevan llaves `{ }` obligatorias, así que no hay ambigüedad: `si a { si b { X } sino { Y } }` es distinto de `si a { si b { X } } sino { Y }`.
 5. **Ambigüedades léxicas** (resueltas con las reglas de desempate de la especificación): `si` es palabra reservada y también nota; un dígito solo es NOTA, y dentro de una expresión el sintáctico lo toma como número (`primario → NOTA`).
+6. **`f`: forte o la nota F.** `f` sola es la dinámica *forte* (palabra reservada, gana a NOTA_LETRA por aparecer antes en la especificación). En una lista de notas, la gramática acepta `notaLetra → NOTA_LETRA | DINAMICA` y el semántico verifica que la dinámica sea `f`, así que `piano = {f, g, a}` funciona. `F`, `f#` y `fb` siempre son NOTA_LETRA.
 
 **Cómo saber si una gramática es ambigua.** No existe un algoritmo que lo decida para cualquier GLC: es un problema **indecidible**. Pero hay herramientas que sirven en la práctica, y la ventana **Herramientas → Gramáticas** (F10) las aplica a cualquier gramática que se escriba en ella (`gramatica/Ambiguedad.java`):
 
@@ -963,16 +984,16 @@ Ambos se calculan repitiendo las reglas hasta que ningún conjunto cambie (`gram
 
 | No terminal | FIRST | FOLLOW |
 |---|---|---|
-| `programa` | FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI | $ |
-| `sentencias` | ε, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI | FIN, LLAVE_DER |
-| `sentencia` | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_DER |
-| `inicializacion` | OP_ASIG, ε | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_DER |
-| `restoId` | OP_ASIG, INSTRUMENTO | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_DER |
+| `programa` | FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO | $ |
+| `sentencias` | ε, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO | FIN, LLAVE_DER |
+| `sentencia` | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_DER |
+| `inicializacion` | OP_ASIG, ε | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_DER |
+| `restoId` | OP_ASIG, INSTRUMENTO | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_DER |
 | `tonica` | TONICA, KW_SI | MODO |
-| `siGlobal` | KW_SI | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_DER |
-| `sinoGlobal` | KW_SINO, ε | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_DER |
-| `restoSinoGlobal` | KW_SI, LLAVE_IZQ | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_DER |
-| `bloqueMusical` | LLAVE_IZQ | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, NOTA, SILENCIO, CORCHETE_IZQ, LLAVE_DER, KW_SINO, OP_MULT, OP_DIV, OP_SUMA, OP_RESTA, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, LLAVE_IZQ, COMA, PAR_DER |
+| `siGlobal` | KW_SI | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_DER |
+| `sinoGlobal` | KW_SINO, ε | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_DER |
+| `restoSinoGlobal` | KW_SI, LLAVE_IZQ | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_DER |
+| `bloqueMusical` | LLAVE_IZQ | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, NOTA, SILENCIO, CORCHETE_IZQ, LLAVE_DER, KW_SINO, OP_MULT, OP_DIV, OP_SUMA, OP_RESTA, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, LLAVE_IZQ, COMA, PAR_DER |
 | `elementos` | ε, DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, ID, KW_SI, NOTA, SILENCIO, CORCHETE_IZQ | LLAVE_DER |
 | `elemento` | DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, ID, KW_SI, NOTA, SILENCIO, CORCHETE_IZQ | DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, ID, KW_SI, NOTA, SILENCIO, CORCHETE_IZQ, LLAVE_DER |
 | `veces` | REPETICION, OP_NO, OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | LLAVE_IZQ |
@@ -981,49 +1002,58 @@ Ambos se calculan repitiendo las reglas hasta que ningún conjunto cambie (`gram
 | `restoSinoMusical` | KW_SI, LLAVE_IZQ | DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, ID, KW_SI, NOTA, SILENCIO, CORCHETE_IZQ, LLAVE_DER |
 | `evento` | NOTA, SILENCIO, CORCHETE_IZQ | DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, ID, KW_SI, NOTA, SILENCIO, CORCHETE_IZQ, LLAVE_DER |
 | `sonido` | NOTA, SILENCIO, CORCHETE_IZQ | DURACION, DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, ID, KW_SI, NOTA, SILENCIO, CORCHETE_IZQ, LLAVE_DER |
-| `duracionOpcional` | DURACION, ε | DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, ID, KW_SI, NOTA, SILENCIO, CORCHETE_IZQ, LLAVE_DER |
+| `duracionOpcional` | DURACION, ε | DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, ID, KW_SI, NOTA, SILENCIO, CORCHETE_IZQ, LLAVE_DER, COMA |
 | `acorde` | CORCHETE_IZQ | DURACION, DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, ID, KW_SI, NOTA, SILENCIO, CORCHETE_IZQ, LLAVE_DER |
 | `masNotas` | COMA, ε | CORCHETE_DER |
-| `llamadaOpcional` | PAR_IZQ, ε | DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, ID, KW_SI, NOTA, SILENCIO, CORCHETE_IZQ, LLAVE_DER, OP_MULT, OP_DIV, OP_SUMA, OP_RESTA, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, FIN, LLAVE_IZQ, COMA, PAR_DER |
+| `llamadaOpcional` | PAR_IZQ, ε | DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, ID, KW_SI, NOTA, SILENCIO, CORCHETE_IZQ, LLAVE_DER, OP_MULT, OP_DIV, OP_SUMA, OP_RESTA, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, KW_REPETICION, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER |
 | `argumentosOpcional` | ε, OP_NO, OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | PAR_DER |
 | `argumentos` | OP_NO, OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | PAR_DER |
 | `masArgumentos` | COMA, ε | PAR_DER |
-| `expresion` | OP_NO, OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
-| `disyuncion` | OP_NO, OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
-| `restoDisyuncion` | OP_O, ε | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
-| `conjuncion` | OP_NO, OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
-| `restoConjuncion` | OP_Y, ε | OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
-| `negacion` | OP_NO, OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
-| `comparacion` | OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
-| `restoComparacion` | ε, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL | OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `expresion` | OP_NO, OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `disyuncion` | OP_NO, OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `restoDisyuncion` | OP_O, ε | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `conjuncion` | OP_NO, OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `restoConjuncion` | OP_Y, ε | OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `negacion` | OP_NO, OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `comparacion` | OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `restoComparacion` | ε, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL | OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
 | `opComparacion` | OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL | OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ |
-| `suma` | OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
-| `restoSuma` | ε, OP_SUMA, OP_RESTA | OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `suma` | OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `restoSuma` | ε, OP_SUMA, OP_RESTA | OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
 | `opSuma` | OP_SUMA, OP_RESTA | OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ |
-| `producto` | OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_SUMA, OP_RESTA, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
-| `restoProducto` | ε, OP_MULT, OP_DIV | OP_SUMA, OP_RESTA, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `producto` | OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_SUMA, OP_RESTA, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `restoProducto` | ε, OP_MULT, OP_DIV | OP_SUMA, OP_RESTA, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
 | `opProducto` | OP_MULT, OP_DIV | OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ |
-| `unario` | OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_MULT, OP_DIV, OP_SUMA, OP_RESTA, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
-| `primario` | ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_MULT, OP_DIV, OP_SUMA, OP_RESTA, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `unario` | OP_SUMA, OP_RESTA, ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_MULT, OP_DIV, OP_SUMA, OP_RESTA, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `primario` | ENTERO, NOTA, SILENCIO, CADENA, BOOLEANO, ID, PAR_IZQ, LLAVE_IZQ | OP_MULT, OP_DIV, OP_SUMA, OP_RESTA, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_Y, OP_O, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_IZQ, COMA, PAR_DER, LLAVE_DER |
+| `vecesBucle` | REPETICION, ε | LLAVE_IZQ |
+| `secuenciasBucle` | ε, INSTRUMENTO | LLAVE_DER |
+| `secuencia` | INSTRUMENTO | KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_REPETICION, KW_SI, INSTRUMENTO, FIN, LLAVE_DER |
+| `listaNotas` | ε, SILENCIO, CORCHETE_IZQ, NOTA_LETRA, DINAMICA | LLAVE_DER |
+| `masNotasLista` | COMA, ε | LLAVE_DER |
+| `notaDeLista` | SILENCIO, CORCHETE_IZQ, NOTA_LETRA, DINAMICA | COMA, LLAVE_DER |
+| `sonidoLetra` | SILENCIO, CORCHETE_IZQ, NOTA_LETRA, DINAMICA | DURACION, COMA, LLAVE_DER |
+| `notaLetra` | NOTA_LETRA, DINAMICA | DURACION, COMA, LLAVE_DER, CORCHETE_DER |
+| `masNotasLetra` | COMA, ε | CORCHETE_DER |
 
 **Construcción de la matriz M[A, a].** Para cada producción A → α:
 - para cada terminal a ∈ FIRST(α): M[A, a] = A → α
 - si ε ∈ FIRST(α): para cada b ∈ FOLLOW(A), M[A, b] = A → α
 
-Una celda vacía es un error sintáctico. **La gramática es LL(1) si ninguna celda tiene dos producciones.** Resultado: **374 celdas ocupadas y 0 conflictos, así que la gramática es LL(1).**
+Una celda vacía es un error sintáctico. **La gramática es LL(1) si ninguna celda tiene dos producciones.** Resultado: **421 celdas ocupadas y 0 conflictos, así que la gramática es LL(1).**
 
-La matriz completa (42 filas × 47 columnas) está en el IDE (F10). Aquí va en forma compacta: para cada no terminal, qué producción se usa con cada token de entrada.
+La matriz completa (51 filas × 49 columnas) está en el IDE (F10). Aquí va en forma compacta: para cada no terminal, qué producción se usa con cada token de entrada.
 
 | No terminal | Entradas de la matriz M[A, a] = producción |
 |---|---|
-| `programa` | **1** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI |
-| `sentencias` | **3** ← FIN, LLAVE_DER<br>**2** ← KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI |
-| `sentencia` | **4** ← KW_TITULO<br>**5** ← KW_TEMPO<br>**6** ← KW_COMPAS<br>**7** ← KW_ESCALA<br>**8** ← TIPO_DATO<br>**9** ← ID<br>**10** ← KW_SI |
-| `inicializacion` | **12** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, LLAVE_DER<br>**11** ← OP_ASIG |
+| `programa` | **1** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, INSTRUMENTO, KW_SI, KW_REPETICION |
+| `sentencias` | **3** ← FIN, LLAVE_DER<br>**2** ← KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, INSTRUMENTO, KW_SI, KW_REPETICION |
+| `sentencia` | **4** ← KW_TITULO<br>**5** ← KW_TEMPO<br>**6** ← KW_COMPAS<br>**7** ← KW_ESCALA<br>**8** ← TIPO_DATO<br>**9** ← ID<br>**95** ← INSTRUMENTO<br>**10** ← KW_SI<br>**94** ← KW_REPETICION |
+| `inicializacion` | **12** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, INSTRUMENTO, KW_SI, LLAVE_DER, KW_REPETICION<br>**11** ← OP_ASIG |
 | `restoId` | **13** ← OP_ASIG<br>**14** ← INSTRUMENTO |
 | `tonica` | **15** ← TONICA<br>**16** ← KW_SI |
 | `siGlobal` | **17** ← KW_SI |
-| `sinoGlobal` | **19** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, LLAVE_DER<br>**18** ← KW_SINO |
+| `sinoGlobal` | **19** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, INSTRUMENTO, KW_SI, LLAVE_DER, KW_REPETICION<br>**18** ← KW_SINO |
 | `restoSinoGlobal` | **20** ← KW_SI<br>**21** ← LLAVE_IZQ |
 | `bloqueMusical` | **22** ← LLAVE_IZQ |
 | `elementos` | **23** ← ID, KW_SI, DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, NOTA, SILENCIO, CORCHETE_IZQ<br>**24** ← LLAVE_DER |
@@ -1034,30 +1064,39 @@ La matriz completa (42 filas × 47 columnas) está en el IDE (F10). Aquí va en 
 | `restoSinoMusical` | **38** ← KW_SI<br>**39** ← LLAVE_IZQ |
 | `evento` | **40** ← NOTA, SILENCIO, CORCHETE_IZQ |
 | `sonido` | **41** ← NOTA<br>**42** ← SILENCIO<br>**43** ← CORCHETE_IZQ |
-| `duracionOpcional` | **45** ← ID, KW_SI, LLAVE_DER, DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, NOTA, SILENCIO, CORCHETE_IZQ<br>**44** ← DURACION |
+| `duracionOpcional` | **45** ← ID, KW_SI, LLAVE_DER, DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, NOTA, SILENCIO, CORCHETE_IZQ, COMA<br>**44** ← DURACION |
 | `acorde` | **46** ← CORCHETE_IZQ |
 | `masNotas` | **48** ← CORCHETE_DER<br>**47** ← COMA |
-| `llamadaOpcional` | **50** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, LLAVE_IZQ, LLAVE_DER, DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, NOTA, SILENCIO, CORCHETE_IZQ, COMA, PAR_DER, OP_O, OP_Y, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_SUMA, OP_RESTA, OP_MULT, OP_DIV<br>**49** ← PAR_IZQ |
+| `llamadaOpcional` | **50** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, INSTRUMENTO, KW_SI, LLAVE_IZQ, LLAVE_DER, DINAMICA, BARRA_COMPAS, LIGADURA, KW_REPETIR, KW_TRANSPONER, NOTA, SILENCIO, CORCHETE_IZQ, COMA, PAR_DER, OP_O, OP_Y, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_SUMA, OP_RESTA, OP_MULT, OP_DIV, KW_REPETICION<br>**49** ← PAR_IZQ |
 | `argumentosOpcional` | **51** ← ID, LLAVE_IZQ, NOTA, SILENCIO, PAR_IZQ, OP_NO, OP_SUMA, OP_RESTA, ENTERO, CADENA, BOOLEANO<br>**52** ← PAR_DER |
 | `argumentos` | **53** ← ID, LLAVE_IZQ, NOTA, SILENCIO, PAR_IZQ, OP_NO, OP_SUMA, OP_RESTA, ENTERO, CADENA, BOOLEANO |
 | `masArgumentos` | **54** ← COMA<br>**55** ← PAR_DER |
 | `expresion` | **56** ← ID, LLAVE_IZQ, NOTA, SILENCIO, PAR_IZQ, OP_NO, OP_SUMA, OP_RESTA, ENTERO, CADENA, BOOLEANO |
 | `disyuncion` | **57** ← ID, LLAVE_IZQ, NOTA, SILENCIO, PAR_IZQ, OP_NO, OP_SUMA, OP_RESTA, ENTERO, CADENA, BOOLEANO |
-| `restoDisyuncion` | **59** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, LLAVE_IZQ, LLAVE_DER, COMA, PAR_DER<br>**58** ← OP_O |
+| `restoDisyuncion` | **59** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, INSTRUMENTO, KW_SI, LLAVE_IZQ, LLAVE_DER, COMA, PAR_DER, KW_REPETICION<br>**58** ← OP_O |
 | `conjuncion` | **60** ← ID, LLAVE_IZQ, NOTA, SILENCIO, PAR_IZQ, OP_NO, OP_SUMA, OP_RESTA, ENTERO, CADENA, BOOLEANO |
-| `restoConjuncion` | **62** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, LLAVE_IZQ, LLAVE_DER, COMA, PAR_DER, OP_O<br>**61** ← OP_Y |
+| `restoConjuncion` | **62** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, INSTRUMENTO, KW_SI, LLAVE_IZQ, LLAVE_DER, COMA, PAR_DER, OP_O, KW_REPETICION<br>**61** ← OP_Y |
 | `negacion` | **64** ← ID, LLAVE_IZQ, NOTA, SILENCIO, PAR_IZQ, OP_SUMA, OP_RESTA, ENTERO, CADENA, BOOLEANO<br>**63** ← OP_NO |
 | `comparacion` | **65** ← ID, LLAVE_IZQ, NOTA, SILENCIO, PAR_IZQ, OP_SUMA, OP_RESTA, ENTERO, CADENA, BOOLEANO |
-| `restoComparacion` | **67** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, LLAVE_IZQ, LLAVE_DER, COMA, PAR_DER, OP_O, OP_Y<br>**66** ← OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL |
+| `restoComparacion` | **67** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, INSTRUMENTO, KW_SI, LLAVE_IZQ, LLAVE_DER, COMA, PAR_DER, OP_O, OP_Y, KW_REPETICION<br>**66** ← OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL |
 | `opComparacion` | **68** ← OP_IGUAL<br>**69** ← OP_DIFERENTE<br>**70** ← OP_MENOR<br>**71** ← OP_MAYOR<br>**72** ← OP_MENOR_IGUAL<br>**73** ← OP_MAYOR_IGUAL |
 | `suma` | **74** ← ID, LLAVE_IZQ, NOTA, SILENCIO, PAR_IZQ, OP_SUMA, OP_RESTA, ENTERO, CADENA, BOOLEANO |
-| `restoSuma` | **76** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, LLAVE_IZQ, LLAVE_DER, COMA, PAR_DER, OP_O, OP_Y, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL<br>**75** ← OP_SUMA, OP_RESTA |
+| `restoSuma` | **76** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, INSTRUMENTO, KW_SI, LLAVE_IZQ, LLAVE_DER, COMA, PAR_DER, OP_O, OP_Y, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, KW_REPETICION<br>**75** ← OP_SUMA, OP_RESTA |
 | `opSuma` | **77** ← OP_SUMA<br>**78** ← OP_RESTA |
 | `producto` | **79** ← ID, LLAVE_IZQ, NOTA, SILENCIO, PAR_IZQ, OP_SUMA, OP_RESTA, ENTERO, CADENA, BOOLEANO |
-| `restoProducto` | **81** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, LLAVE_IZQ, LLAVE_DER, COMA, PAR_DER, OP_O, OP_Y, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_SUMA, OP_RESTA<br>**80** ← OP_MULT, OP_DIV |
+| `restoProducto` | **81** ← FIN, KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, INSTRUMENTO, KW_SI, LLAVE_IZQ, LLAVE_DER, COMA, PAR_DER, OP_O, OP_Y, OP_IGUAL, OP_DIFERENTE, OP_MENOR, OP_MAYOR, OP_MENOR_IGUAL, OP_MAYOR_IGUAL, OP_SUMA, OP_RESTA, KW_REPETICION<br>**80** ← OP_MULT, OP_DIV |
 | `opProducto` | **82** ← OP_MULT<br>**83** ← OP_DIV |
 | `unario` | **85** ← ID, LLAVE_IZQ, NOTA, SILENCIO, PAR_IZQ, ENTERO, CADENA, BOOLEANO<br>**84** ← OP_SUMA, OP_RESTA |
 | `primario` | **91** ← ID<br>**93** ← LLAVE_IZQ<br>**87** ← NOTA<br>**88** ← SILENCIO<br>**92** ← PAR_IZQ<br>**86** ← ENTERO<br>**89** ← CADENA<br>**90** ← BOOLEANO |
+| `vecesBucle` | **97** ← LLAVE_IZQ<br>**96** ← REPETICION |
+| `secuenciasBucle` | **98** ← INSTRUMENTO<br>**99** ← LLAVE_DER |
+| `secuencia` | **100** ← INSTRUMENTO |
+| `listaNotas` | **102** ← LLAVE_DER<br>**101** ← DINAMICA, SILENCIO, CORCHETE_IZQ, NOTA_LETRA |
+| `masNotasLista` | **104** ← LLAVE_DER<br>**103** ← COMA |
+| `notaDeLista` | **105** ← DINAMICA, SILENCIO, CORCHETE_IZQ, NOTA_LETRA |
+| `sonidoLetra` | **106** ← DINAMICA, NOTA_LETRA<br>**107** ← SILENCIO<br>**108** ← CORCHETE_IZQ |
+| `notaLetra` | **110** ← DINAMICA<br>**109** ← NOTA_LETRA |
+| `masNotasLetra` | **112** ← CORCHETE_DER<br>**111** ← COMA |
 
 **Ejemplo de análisis con la matriz** (la pila se escribe con el tope a la izquierda) para `tempo = 120`:
 

@@ -32,6 +32,7 @@ public class AnalizadorLexico {
             Map.entry("transponer", TipoToken.KW_TRANSPONER),
             Map.entry("si", TipoToken.KW_SI),          // "si#" y "sib" siguen siendo TONICA
             Map.entry("sino", TipoToken.KW_SINO),
+            Map.entry("repeticion", TipoToken.KW_REPETICION),
 
             Map.entry("entero", TipoToken.TIPO_DATO),
             Map.entry("texto", TipoToken.TIPO_DATO),
@@ -238,6 +239,14 @@ public class AnalizadorLexico {
             return;
         }
 
+        // NOTA_LETRA con sostenido: C#, f#, G#5 (octava opcional de 0 a 8)
+        if (palabra.length() == 1 && esLetraDeNota(palabra.charAt(0)) && actual() == '#') {
+            avanzar();
+            if (actual() >= '0' && actual() <= '8') avanzar();
+            agregar(TipoToken.NOTA_LETRA);
+            return;
+        }
+
         TipoToken reservada = RESERVADAS.get(palabra);
         if (reservada != null) {
             agregar(reservada);
@@ -245,6 +254,8 @@ public class AnalizadorLexico {
             agregar(TipoToken.TONICA);
         } else if (esRepeticion(palabra)) {
             agregar(TipoToken.REPETICION);
+        } else if (esNotaLetra(palabra)) {
+            agregar(TipoToken.NOTA_LETRA);
         } else {
             agregar(TipoToken.ID);
         }
@@ -284,6 +295,23 @@ public class AnalizadorLexico {
     private static boolean esTonica(String palabra) {
         if (NOMBRES_TONICA.contains(palabra)) return true;
         return palabra.endsWith("b") && NOMBRES_TONICA.contains(palabra.substring(0, palabra.length() - 1));
+    }
+
+    /**
+     * NOTA_LETRA → [A-Ga-g](#|b)?[0-8]?   — el caso con '#' se resuelve en leerPalabra.
+     * "f" sola es la dinámica forte (palabra reservada); en una lista de notas el
+     * sintáctico la acepta como la nota F.
+     */
+    private static boolean esNotaLetra(String palabra) {
+        if (palabra.isEmpty() || palabra.length() > 3 || !esLetraDeNota(palabra.charAt(0))) return false;
+        int i = 1;
+        if (i < palabra.length() && palabra.charAt(i) == 'b') i++;
+        if (i < palabra.length() && palabra.charAt(i) >= '0' && palabra.charAt(i) <= '8') i++;
+        return i == palabra.length();
+    }
+
+    private static boolean esLetraDeNota(char c) {
+        return (c >= 'A' && c <= 'G') || (c >= 'a' && c <= 'g');
     }
 
     /** REPETICION → x[1-9][0-9]* */

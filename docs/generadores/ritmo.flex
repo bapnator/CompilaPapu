@@ -100,6 +100,7 @@ PALABRA     = [a-zA-Z0-9]
 "transponer"                { return token(TipoToken.KW_TRANSPONER); }
 "si"                        { return token(TipoToken.KW_SI); }
 "sino"                      { return token(TipoToken.KW_SINO); }
+"repeticion"                { return token(TipoToken.KW_REPETICION); }
 "entero"|"texto"|"logico"|"frase"   { return token(TipoToken.TIPO_DATO); }
 "verdadero"|"falso"         { return token(TipoToken.BOOLEANO); }
 "y"                         { return token(TipoToken.OP_Y); }
@@ -112,6 +113,8 @@ PALABRA     = [a-zA-Z0-9]
 
 ("do"|"re"|"mi"|"fa"|"sol"|"la"|"si")("#"|"b")?   { return token(TipoToken.TONICA); }
 "x"[1-9][0-9]*              { return token(TipoToken.REPETICION); }
+/* después de DINAMICA: "f" sola es forte; "F", "f#" y "fb" son notas */
+[A-Ga-g]("#"|"b")?[0-8]?    { return token(TipoToken.NOTA_LETRA); }
 [a-zA-Z_][a-zA-Z0-9_]*      { return token(TipoToken.ID); }
 
 /* operadores */

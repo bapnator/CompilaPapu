@@ -24,6 +24,7 @@ public enum TipoToken {
     INSTRUMENTO(110),
     TONICA(111),
     MODO(112),
+    KW_REPETICION(113),  // repeticion { piano = {C, D, E} }  (bucle sin fin)
 
     // Elementos musicales y expresivos
     NOTA(201),
@@ -31,6 +32,7 @@ public enum TipoToken {
     DURACION(203),
     CIFRA_COMPAS(204),
     DINAMICA(205),
+    NOTA_LETRA(206),     // C, D, E, F, G, A, B (también en minúscula), con # o b y octava 0-8
 
     // Literales
     ENTERO(301),

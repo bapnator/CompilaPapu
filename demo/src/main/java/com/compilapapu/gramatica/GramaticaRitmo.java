@@ -75,6 +75,20 @@ public final class GramaticaRitmo {
                               | ID llamadaOpcional
                               | PAR_IZQ expresion PAR_DER
                               | bloqueMusical
+
+            # ---------------------------------------------------------- repeticion y listas de notas con letra
+            # (van al final para no cambiar la numeración de las producciones anteriores)
+            sentencia         → KW_REPETICION vecesBucle LLAVE_IZQ secuenciasBucle LLAVE_DER
+                              | secuencia
+            vecesBucle        → REPETICION | ε
+            secuenciasBucle   → secuencia secuenciasBucle | ε
+            secuencia         → INSTRUMENTO OP_ASIG LLAVE_IZQ listaNotas LLAVE_DER
+            listaNotas        → notaDeLista masNotasLista | ε
+            masNotasLista     → COMA notaDeLista masNotasLista | ε
+            notaDeLista       → sonidoLetra duracionOpcional
+            sonidoLetra       → notaLetra | SILENCIO | CORCHETE_IZQ notaLetra masNotasLetra CORCHETE_DER
+            notaLetra         → NOTA_LETRA | DINAMICA
+            masNotasLetra     → COMA notaLetra masNotasLetra | ε
             """;
 
     private static Gramatica gramatica;

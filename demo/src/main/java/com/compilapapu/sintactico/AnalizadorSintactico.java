@@ -40,7 +40,7 @@ public class AnalizadorSintactico {
 
     /** Tokens con los que puede empezar una sentencia de nivel superior. */
     private static final Set<TipoToken> INICIO_SENTENCIA =
-            Set.of(KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI);
+            Set.of(KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, TIPO_DATO, ID, KW_SI, KW_REPETICION, INSTRUMENTO);
 
     /** Tokens con los que puede empezar un elemento musical. */
     private static final Set<TipoToken> INICIO_ELEMENTO = Set.of(NOTA, SILENCIO, CORCHETE_IZQ, DINAMICA,
@@ -108,6 +108,8 @@ public class AnalizadorSintactico {
      *           | ID '=' expresion
      *           | ID INSTRUMENTO bloqueMusical
      *           | siGlobal
+     *           | KW_REPETICION REPETICION? '{' secuencia* '}'
+     *           | secuencia
      */
     private Sentencia sentencia() {
         Token t = actual();
@@ -166,7 +168,17 @@ public class AnalizadorSintactico {
             case KW_SI -> {
                 return siGlobal();
             }
+            case KW_REPETICION -> {
+                return bucle();
+            }
+            case INSTRUMENTO -> {
+                return secuencia();
+            }
             default -> {
+                if (t.tipo() == NOTA_LETRA) {
+                    return error("Las notas deben ir en la lista de un instrumento, por ejemplo: piano = {"
+                            + t.lexema() + ", D, E}");
+                }
                 if (t.tipo() == NOTA || t.tipo() == SILENCIO || t.tipo() == CORCHETE_IZQ) {
                     return error("Las notas deben ir dentro de una pista: nombre instrumento { ... }");
                 }
@@ -199,6 +211,126 @@ public class AnalizadorSintactico {
         return lista;
     }
 
+    // ================================================================== repeticion y listas de notas
+
+    /** KW_REPETICION REPETICION? '{' secuencia* '}' */
+    private Sentencia bucle() {
+        Token t = esperar(KW_REPETICION, "Se esperaba 'repeticion'");
+        Integer veces = null;
+        if (es(REPETICION)) {
+            Token r = avanzar();
+            veces = aEntero(r, r.lexema().substring(1));
+        }
+        Token abre = esperar(LLAVE_IZQ, "Se esperaba '{' después de 'repeticion' (ej. repeticion { piano = {C, D, E, F} })");
+        List<Sentencia.Secuencia> secuencias = new ArrayList<>();
+        // un instrumento aquí es una secuencia del bucle, no el inicio de otra sentencia
+        while (!es(LLAVE_DER) && !es(FIN) && (es(INSTRUMENTO) || !comienzaOtraSentencia())) {
+            int inicio = pos;
+            try {
+                if (!es(INSTRUMENTO)) {
+                    error("Dentro de 'repeticion' van instrumentos con su lista de notas (ej. piano = {C, D, E, F}), "
+                            + "pero se encontró " + describir(actual()));
+                }
+                secuencias.add(secuencia());
+            } catch (ErrorSintactico e) {
+                if (pos == inicio) avanzar();
+                saltarHastaSecuencia();
+            }
+        }
+        esperar(LLAVE_DER, "Falta '}' para cerrar la repetición abierta en la línea " + abre.linea());
+        return new Sentencia.Bucle(veces, secuencias, t.linea(), t.columna());
+    }
+
+    /** secuencia → INSTRUMENTO '=' '{' ( notaDeLista ( ',' notaDeLista )* )? '}' */
+    private Sentencia.Secuencia secuencia() {
+        Token inst = esperar(INSTRUMENTO, "Se esperaba un instrumento (piano, guitarra, bajo...)");
+        if (es(LLAVE_IZQ)) {
+            // "piano {C, D}": se reporta el '=' que falta y se sigue leyendo la lista
+            registrarEn(actual(), "Falta '=' entre '" + inst.lexema() + "' y la lista de notas (ej. "
+                    + inst.lexema() + " = {C, D, E})");
+        } else {
+            esperar(OP_ASIG, "Se esperaba '=' después de '" + inst.lexema() + "' (ej. " + inst.lexema() + " = {C, D, E})");
+        }
+        Token abre = esperar(LLAVE_IZQ, "Se esperaba '{' con la lista de notas (ej. " + inst.lexema() + " = {C, D, E, F})");
+        List<ElementoMusical.Evento> notas = new ArrayList<>();
+        while (!es(LLAVE_DER) && !es(FIN) && !comienzaOtraSentencia()) {
+            int inicio = pos;
+            try {
+                notas.add(notaDeLista());
+            } catch (ErrorSintactico e) {
+                if (pos == inicio) avanzar();
+                while (!es(COMA) && !es(LLAVE_DER) && !es(FIN) && !comienzaOtraSentencia()) avanzar();
+            }
+            if (es(COMA)) {
+                avanzar();
+                if (es(LLAVE_DER)) registrar("Sobra la ',' antes de '}'");
+            } else if (!es(LLAVE_DER) && !es(FIN) && !comienzaOtraSentencia()) {
+                // "{C D E}": falta la coma; se reporta y se sigue con la siguiente nota
+                registrar("Falta ',' entre las notas de la lista");
+            }
+        }
+        esperar(LLAVE_DER, "Falta '}' para cerrar la lista de notas abierta en la línea " + abre.linea());
+        return new Sentencia.Secuencia(inst.lexema(), notas, inst.linea(), inst.columna());
+    }
+
+    /**
+     * notaDeLista → sonidoLetra DURACION?
+     * sonidoLetra → notaLetra | SILENCIO | '[' notaLetra ( ',' notaLetra )* ']'
+     * notaLetra   → NOTA_LETRA | DINAMICA      ("f" es forte, pero en una lista es la nota F)
+     */
+    private ElementoMusical.Evento notaDeLista() {
+        Token t = actual();
+        List<String> notas = new ArrayList<>();
+        boolean acorde = false;
+        if (es(CORCHETE_IZQ)) {
+            acorde = true;
+            avanzar();
+            do {
+                notas.add(notaLetra("Se esperaba una nota (C, D, E, F, G, A, B) dentro del acorde").lexema());
+            } while (aceptar(COMA));
+            esperar(CORCHETE_DER, "Falta ']' para cerrar el acorde");
+        } else if (es(SILENCIO)) {
+            notas.add(avanzar().lexema());
+        } else {
+            notas.add(notaLetra("Se esperaba una nota (C, D, E, F, G, A, B) o un silencio (0)").lexema());
+        }
+        String duracion = es(DURACION) ? avanzar().lexema() : null;
+        return new ElementoMusical.Evento(notas, acorde, duracion, t.linea(), t.columna());
+    }
+
+    private Token notaLetra(String mensaje) {
+        if (es(NOTA_LETRA) || es(DINAMICA)) return avanzar();
+        if (es(NOTA)) {
+            return error("En una lista las notas se escriben con letra (C, D, E, F, G, A, B), no con grados como '"
+                    + actual().lexema() + "'");
+        }
+        return errorFaltante(mensaje + ", pero se encontró " + describir(actual()));
+    }
+
+    /** ¿El token actual solo puede ser el inicio de otra sentencia? (señal de que falta una '}') */
+    private boolean comienzaOtraSentencia() {
+        TipoToken t = actual().tipo();
+        if (t == KW_REPETICION || t == KW_SI) return true;
+        if (t == INSTRUMENTO) return siguiente().tipo() == OP_ASIG || siguiente().tipo() == LLAVE_IZQ;
+        return pareceSentenciaGlobal();
+    }
+
+    /** Recuperación dentro de un 'repeticion': salta hasta el siguiente instrumento o la '}' que lo cierra. */
+    private void saltarHastaSecuencia() {
+        while (!es(FIN) && !es(LLAVE_DER) && !es(INSTRUMENTO) && !comienzaOtraSentencia()) {
+            if (es(LLAVE_IZQ)) {
+                int nivel = 0;
+                do {
+                    if (es(LLAVE_IZQ)) nivel++;
+                    else if (es(LLAVE_DER)) nivel--;
+                    avanzar();
+                } while (nivel > 0 && !es(FIN));
+            } else {
+                avanzar();
+            }
+        }
+    }
+
     // ================================================================== música
 
     /** bloqueMusical → '{' elemento* '}' */
@@ -224,7 +356,9 @@ public class AnalizadorSintactico {
      */
     private boolean pareceSentenciaGlobal() {
         TipoToken t = actual().tipo();
-        if (t == KW_TITULO || t == KW_TEMPO || t == KW_COMPAS || t == KW_ESCALA || t == TIPO_DATO) return true;
+        if (t == KW_TITULO || t == KW_TEMPO || t == KW_COMPAS || t == KW_ESCALA || t == TIPO_DATO
+                || t == KW_REPETICION) return true;
+        if (t == INSTRUMENTO) return siguiente().tipo() == OP_ASIG;
         return t == ID && (siguiente().tipo() == INSTRUMENTO || siguiente().tipo() == OP_ASIG);
     }
 
