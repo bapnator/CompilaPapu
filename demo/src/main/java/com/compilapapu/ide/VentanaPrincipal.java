@@ -4,6 +4,9 @@ import com.compilapapu.ast.Programa;
 import com.compilapapu.errores.ErrorCompilacion;
 import com.compilapapu.generador.AnalizadorGenerado;
 import com.compilapapu.generador.EspecificacionRitmo;
+import com.compilapapu.gramatica.AnalisisLL1;
+import com.compilapapu.gramatica.AnalizadorPredictivo;
+import com.compilapapu.gramatica.GramaticaRitmo;
 import com.compilapapu.lexico.AnalizadorLexico;
 import com.compilapapu.lexico.Token;
 import com.compilapapu.sintactico.AnalizadorSintactico;
@@ -49,6 +52,8 @@ public class VentanaPrincipal extends JFrame {
 
     private final JTabbedPane pestanas = new JTabbedPane();
     private final PanelSalida salida = new PanelSalida();
+    /** Analizador LL(1) por tabla: arma el árbol de derivación (se crea la primera vez que se compila). */
+    private AnalizadorPredictivo predictivo;
     private final ExploradorArchivos explorador;
     private final JLabel barraEstado = new JLabel(" ");
     private int contadorSinTitulo = 1;
@@ -470,8 +475,10 @@ public class VentanaPrincipal extends JFrame {
         // ---- Fase 2: análisis sintáctico
         AnalizadorSintactico sintactico = new AnalizadorSintactico(tokens, listaLexicos);
         Programa programa = sintactico.analizar();
-        salida.mostrarArbol(programa);
         int erroresSintacticos = reportar(sintactico.getErrores(), todos);
+        salida.mostrarArbol(programa, erroresSintacticos > 0);
+        if (predictivo == null) predictivo = new AnalizadorPredictivo(new AnalisisLL1(GramaticaRitmo.gramatica()));
+        salida.mostrarDerivacion(predictivo.analizar(tokens, listaLexicos), GramaticaRitmo.gramatica());
         salida.log("2. Sintáctico: " + programa.sentencias().size() + " sentencias, " + erroresSintacticos + " error(es).");
         terminar(ed, todos, tokens, erroresLexicos + erroresSintacticos);
     }

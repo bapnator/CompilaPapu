@@ -1,6 +1,8 @@
 package com.compilapapu.ide;
 
-import com.compilapapu.ast.Nodo;
+import com.compilapapu.ast.Programa;
+import com.compilapapu.gramatica.AnalizadorPredictivo;
+import com.compilapapu.gramatica.Gramatica;
 import com.compilapapu.errores.ErrorCompilacion;
 import com.compilapapu.lexico.Token;
 
@@ -8,13 +10,9 @@ import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
-import javax.swing.JTree;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
-import javax.swing.tree.DefaultMutableTreeNode;
-import javax.swing.tree.DefaultTreeModel;
-import javax.swing.tree.TreePath;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
@@ -24,7 +22,7 @@ import java.util.function.BiConsumer;
 
 /**
  * Panel inferior con los resultados de cada fase:
- * Tokens (léxico), Árbol sintáctico, Errores y Consola.
+ * Tokens (léxico), Árbol de derivación y Árbol abstracto (sintáctico), Errores y Consola.
  */
 public class PanelSalida extends JTabbedPane {
 
@@ -37,24 +35,26 @@ public class PanelSalida extends JTabbedPane {
             modeloNoEditable("Tipo", "Fase", "Línea", "Columna", "Descripción");
 
     private final JTable tablaErrores = new JTable(modeloErrores);
-    private final JTree arbol = new JTree(new DefaultMutableTreeNode("(ejecuta el análisis sintáctico)"));
+    private final VistaArbol vistaDerivacion = new VistaArbol(
+            "Árbol de derivación (árbol sintáctico concreto): muestra cómo la gramática BNF genera el programa. "
+            + "La raíz es el símbolo inicial (programa), cada nodo interno es un no terminal con los hijos de la "
+            + "producción que se aplicó (el número entre paréntesis, ver Herramientas → Gramáticas), y las hojas son "
+            + "los tokens y las ε. Lo construye el analizador predictivo por tabla LL(1) con la misma gramática.",
+            true, ArbolGrafico.Tipo.NO_TERMINAL, ArbolGrafico.Tipo.TERMINAL, ArbolGrafico.Tipo.EPSILON, ArbolGrafico.Tipo.ERROR);
+    private final VistaArbol vistaAST = new VistaArbol(
+            "Árbol de sintaxis abstracta (AST): la versión resumida que arma el analizador sintáctico para las "
+            + "siguientes fases. Quita lo que solo sirve para la gramática (no terminales auxiliares, ε, '=', llaves, "
+            + "paréntesis) y deja la estructura: sentencias, operaciones con sus operandos y elementos musicales.",
+            false, ArbolGrafico.Tipo.PROGRAMA, ArbolGrafico.Tipo.SENTENCIA, ArbolGrafico.Tipo.EXPRESION,
+            ArbolGrafico.Tipo.VALOR, ArbolGrafico.Tipo.MUSICA);
     private final JTextArea consola = new JTextArea();
 
     private final JScrollPane panelTokens;
-    private final JScrollPane panelArbol;
     private final JScrollPane panelErrores;
     private final JScrollPane panelConsola;
 
     /** Se llama con (línea, columna) cuando el usuario hace doble clic en un error o nodo del árbol. */
     private BiConsumer<Integer, Integer> irA = (l, c) -> { };
-
-    /** Envoltorio para mostrar un nodo del AST en el JTree con su posición. */
-    private record ElementoArbol(Nodo nodo) {
-        @Override
-        public String toString() {
-            return nodo.linea() > 0 ? nodo.etiqueta() + "   [" + nodo.linea() + ":" + nodo.columna() + "]" : nodo.etiqueta();
-        }
-    }
 
     public PanelSalida() {
         JTable tablaTokens = new JTable(modeloTokens);
@@ -92,29 +92,16 @@ public class PanelSalida extends JTabbedPane {
             }
         });
 
-        arbol.addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (e.getClickCount() != 2) return;
-                TreePath ruta = arbol.getPathForLocation(e.getX(), e.getY());
-                if (ruta == null) return;
-                Object dato = ((DefaultMutableTreeNode) ruta.getLastPathComponent()).getUserObject();
-                if (dato instanceof ElementoArbol el && el.nodo().linea() > 0) {
-                    irA.accept(el.nodo().linea(), el.nodo().columna());
-                }
-            }
-        });
-
         consola.setEditable(false);
         consola.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
 
         panelTokens = new JScrollPane(tablaTokens);
-        panelArbol = new JScrollPane(arbol);
         panelErrores = new JScrollPane(tablaErrores);
         panelConsola = new JScrollPane(consola);
 
         addTab("Tokens", panelTokens);
-        addTab("Árbol sintáctico", panelArbol);
+        addTab("Árbol de derivación", vistaDerivacion);
+        addTab("Árbol abstracto (AST)", vistaAST);
         addTab("Errores", panelErrores);
         addTab("Consola", panelConsola);
         setSelectedComponent(panelConsola);
@@ -132,12 +119,15 @@ public class PanelSalida extends JTabbedPane {
 
     public void setIrA(BiConsumer<Integer, Integer> accion) {
         this.irA = accion;
+        vistaDerivacion.setIrA(accion);
+        vistaAST.setIrA(accion);
     }
 
     public void limpiar() {
         modeloTokens.setRowCount(0);
         modeloErrores.setRowCount(0);
-        arbol.setModel(new DefaultTreeModel(new DefaultMutableTreeNode("(ejecuta el análisis sintáctico)")));
+        vistaDerivacion.limpiar("(compila para ver el árbol)");
+        vistaAST.limpiar("(compila para ver el árbol)");
         consola.setText("");
         actualizarTituloErrores();
     }
@@ -152,16 +142,17 @@ public class PanelSalida extends JTabbedPane {
         actualizarTituloErrores();
     }
 
-    public void mostrarArbol(Nodo raiz) {
-        DefaultMutableTreeNode nodoRaiz = construirNodo(raiz);
-        arbol.setModel(new DefaultTreeModel(nodoRaiz));
-        for (int i = 0; i < arbol.getRowCount() && i < 400; i++) arbol.expandRow(i);
+    /** Árbol de sintaxis abstracta que armó el analizador sintáctico. */
+    public void mostrarArbol(Programa programa, boolean conErrores) {
+        vistaAST.mostrar(ConvertirArbol.ast(programa), conErrores
+                ? "Hay errores sintácticos: el árbol solo tiene las partes que se pudieron reconocer." : null);
     }
 
-    private DefaultMutableTreeNode construirNodo(Nodo nodo) {
-        DefaultMutableTreeNode n = new DefaultMutableTreeNode(new ElementoArbol(nodo));
-        for (Nodo hijo : nodo.hijos()) n.add(construirNodo(hijo));
-        return n;
+    /** Árbol de derivación del analizador predictivo por tabla. */
+    public void mostrarDerivacion(AnalizadorPredictivo.Resultado r, Gramatica g) {
+        vistaDerivacion.mostrar(ConvertirArbol.derivacion(r, g), r.aceptado() ? null
+                : "Hay errores sintácticos: en rojo están los no terminales donde la tabla no tenía producción "
+                  + "y los tokens que faltaban; el analizador se recuperó ahí y siguió.");
     }
 
     public void log(String mensaje) {
@@ -170,7 +161,7 @@ public class PanelSalida extends JTabbedPane {
     }
 
     public void mostrarTokens() { setSelectedComponent(panelTokens); }
-    public void mostrarArbol() { setSelectedComponent(panelArbol); }
+    public void mostrarArbol() { setSelectedComponent(vistaDerivacion); }
     public void mostrarErrores() { setSelectedComponent(panelErrores); }
     public void mostrarConsola() { setSelectedComponent(panelConsola); }
 

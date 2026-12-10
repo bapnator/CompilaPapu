@@ -60,6 +60,8 @@ public final class AnalizadorPredictivo {
         public List<Nodo> hijos() { return hijos; }
         public Token token() { return token; }
         public int produccion() { return produccion; }
+        /** Terminal que no estaba en la entrada (el analizador lo dio por insertado al recuperarse). */
+        public boolean faltante() { return faltante; }
 
         @Override
         public String toString() {

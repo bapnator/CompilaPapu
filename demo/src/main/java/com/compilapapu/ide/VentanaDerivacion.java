@@ -16,11 +16,8 @@ import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
-import javax.swing.JTree;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
-import javax.swing.tree.DefaultMutableTreeNode;
-import javax.swing.tree.DefaultTreeModel;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -36,7 +33,6 @@ public class VentanaDerivacion extends JFrame {
 
     private static final Color COLOR_OK = new Color(0x1B5E20);
     private static final Color COLOR_MAL = new Color(0xC62828);
-    private static final int MAX_FILAS_EXPANDIDAS = 600;
 
     private final Supplier<String> textoDelEditor;
     private final JLabel resumen = new JLabel(" ");
@@ -45,7 +41,10 @@ public class VentanaDerivacion extends JFrame {
         @Override public boolean isCellEditable(int f, int c) { return false; }
     };
     private final JTable tablaTraza = new JTable(modeloTraza);
-    private final JTree arbol = new JTree(new DefaultMutableTreeNode("(sin analizar)"));
+    private final VistaArbol arbol = new VistaArbol(
+            "Árbol de derivación que construye el analizador por tabla mientras expande cada no terminal "
+            + "(compáralo con la traza: cada 'expandir A → α' agrega los hijos α al nodo A).",
+            true, ArbolGrafico.Tipo.NO_TERMINAL, ArbolGrafico.Tipo.TERMINAL, ArbolGrafico.Tipo.EPSILON, ArbolGrafico.Tipo.ERROR);
     private final JTextArea derivacion = new JTextArea();
     private final JTextArea errores = new JTextArea();
     private final AnalizadorPredictivo analizador =
@@ -82,7 +81,6 @@ public class VentanaDerivacion extends JFrame {
                 return this;
             }
         });
-        arbol.setFont(mono);
         derivacion.setFont(mono);
         derivacion.setEditable(false);
         errores.setFont(mono);
@@ -90,7 +88,7 @@ public class VentanaDerivacion extends JFrame {
 
         JTabbedPane pestanas = new JTabbedPane();
         pestanas.addTab("Traza: pila | entrada | acción", new JScrollPane(tablaTraza));
-        pestanas.addTab("Árbol de derivación", new JScrollPane(arbol));
+        pestanas.addTab("Árbol de derivación", arbol);
         pestanas.addTab("Derivación por la izquierda", new JScrollPane(derivacion));
         pestanas.addTab("Errores y comparación", new JScrollPane(errores));
 
@@ -113,8 +111,8 @@ public class VentanaDerivacion extends JFrame {
         }
 
         // ---- árbol de derivación
-        arbol.setModel(new DefaultTreeModel(nodo(r.raiz())));
-        for (int i = 0; i < arbol.getRowCount() && i < MAX_FILAS_EXPANDIDAS; i++) arbol.expandRow(i);
+        arbol.mostrar(ConvertirArbol.derivacion(r, GramaticaRitmo.gramatica()), r.aceptado() ? null
+                : "Hay errores: en rojo están los no terminales sin producción en la tabla y los tokens que faltaban.");
 
         // ---- derivación por la izquierda
         StringBuilder d = new StringBuilder();
@@ -159,11 +157,5 @@ public class VentanaDerivacion extends JFrame {
         resumen.setForeground(r.aceptado() ? COLOR_OK : COLOR_MAL);
         resumen.setText((r.aceptado() ? "✓ Programa aceptado" : "✗ " + r.errores().size() + " error(es) sintáctico(s)")
                 + "   ·   " + r.pasos().size() + " pasos   ·   " + r.totalFormas() + " formas sentenciales");
-    }
-
-    private static DefaultMutableTreeNode nodo(AnalizadorPredictivo.Nodo n) {
-        DefaultMutableTreeNode r = new DefaultMutableTreeNode(n);
-        for (AnalizadorPredictivo.Nodo h : n.hijos()) r.add(nodo(h));
-        return r;
     }
 }

@@ -107,17 +107,15 @@ flowchart LR
 flowchart TD
     F[/"Texto fuente"/] -->|caracteres| L["<b>1. Análisis léxico</b><br>AnalizadorLexico<br>(o AnalizadorGenerado)"]
     L -->|"tokens (tipo, lexema, línea, columna)"| S["<b>2. Análisis sintáctico</b><br>AnalizadorSintactico<br>LL(1) descendente recursivo"]
-    S -->|"árbol sintáctico (AST)"| M["<b>3. Análisis semántico</b><br>AnalizadorSemantico"]
-    M -->|"AST verificado + tabla de símbolos"| R[/"Resultado"/]
+    S -->|"árbol de derivación + árbol abstracto (AST)"| R[/"Resultado"/]
     L -.->|errores léxicos| E[(Lista de errores)]
     S -.->|errores sintácticos| E
-    M -.->|errores y advertencias| E
 ```
 
 | Fase | Entrada → salida | Código | Pestaña del IDE |
 |---|---|---|---|
 | Léxico | caracteres → tokens | `lexico/AnalizadorLexico.java`, `generador/*` | Tokens |
-| Sintáctico | tokens → AST | `sintactico/AnalizadorSintactico.java`, `ast/*` | Árbol sintáctico |
+| Sintáctico | tokens → árbol de derivación y AST | `sintactico/AnalizadorSintactico.java`, `ast/*`, `gramatica/AnalizadorPredictivo.java` | Árbol de derivación, Árbol abstracto (AST) |
 | ~~Semántico~~ | retirado: el código está en `demo/muerto/semantico/` y ya no se compila | | |
 | Errores | todas | `errores/ErrorCompilacion.java` | Errores, y subrayado en el editor |
 
@@ -733,9 +731,11 @@ flowchart TD
     U --> PRI[primario] --> ENT(["ENTERO (120)"])
 ```
 
-El IDE muestra los dos árboles:
-- **Herramientas → Analizar con la tabla LL(1)** (F11), pestaña *Árbol de derivación*: el **árbol de derivación completo** de este tipo para el programa abierto, con todos los no terminales, las hojas ε, el número de la producción que se aplicó en cada nodo y, en cada hoja, el lexema con su línea y columna. La pestaña *Derivación por la izquierda* lista las formas sentenciales paso a paso, igual que la tabla de arriba.
-- Pestaña **Árbol sintáctico** (al compilar, F5): el **árbol sintáctico abstracto (AST)**, que es la versión compacta: solo conserva lo que importa (`sentencia tempo → entero 120`) y omite los no terminales intermedios y las ε.
+Al compilar (F5), el IDE muestra los dos árboles en el panel de abajo, dibujados de arriba hacia abajo:
+- Pestaña **Árbol de derivación**: el **árbol sintáctico concreto** de este tipo, que es el que define la teoría. La raíz es `programa`, cada nodo interno es un no terminal con el número de la producción que se aplicó (en azul), las hojas son los tokens con su lexema (en verde) y las ε (en gris). Leídas de izquierda a derecha, las hojas son exactamente el programa (la *frontera* que se muestra abajo). Si hay errores, en rojo aparecen los no terminales sin producción en la tabla y los tokens que faltaban. Lo construye el analizador predictivo por tabla con la misma gramática LL(1).
+- Pestaña **Árbol abstracto (AST)**: el **árbol de sintaxis abstracta**, la versión compacta que arma el analizador descendente recursivo: solo conserva lo que importa (`tempo = → entero 120`) y omite los no terminales auxiliares, las ε y los tokens que solo sirven para la gramática (`=`, llaves, paréntesis).
+
+En las dos se puede elegir el programa completo o una sentencia, acercar y alejar (Ctrl + rueda o "Ajustar"), mover el dibujo arrastrando, ver el detalle de un nodo (la producción completa o el token) pasando el ratón encima, ir a la línea con doble clic, y cambiar a una vista de lista desplegable. El mismo dibujo está en **Herramientas → Analizar con la tabla LL(1)** (F11), junto a la traza de la pila y la derivación por la izquierda paso a paso.
 
 ### 5.4 Forma normal de Chomsky
 
@@ -934,7 +934,7 @@ flowchart TD
 3. **Comparaciones no asociativas.** `restoComparacion → opComparacion suma | ε` permite **una** sola comparación: `a < b < c` es un error.
 4. **"Else colgante".** En `si a si b X sino Y`, ¿el `sino` es del primer `si` o del segundo? En `.ritmo` los bloques llevan llaves `{ }` obligatorias, así que no hay ambigüedad: `si a { si b { X } sino { Y } }` es distinto de `si a { si b { X } } sino { Y }`.
 5. **Ambigüedades léxicas** (resueltas con las reglas de desempate de la especificación): `si` es palabra reservada y también nota; un dígito solo es NOTA, y dentro de una expresión el sintáctico lo toma como número (`primario → NOTA`).
-6. **`f`: forte o la nota F.** `f` sola es la dinámica *forte* (palabra reservada, gana a NOTA_LETRA por aparecer antes en la especificación). En una lista de notas, la gramática acepta `notaLetra → NOTA_LETRA | DINAMICA` y el semántico verifica que la dinámica sea `f`, así que `piano = {f, g, a}` funciona. `F`, `f#` y `fb` siempre son NOTA_LETRA.
+6. **`f`: forte o la nota F.** `f` sola es la dinámica *forte* (palabra reservada, gana a NOTA_LETRA por aparecer antes en la especificación). En una lista de notas, la gramática acepta `notaLetra → NOTA_LETRA | DINAMICA`, así que `piano = {f, g, a}` funciona. (Revisar que esa dinámica sea justo `f` y no `mf` le tocaba al analizador semántico, que se retiró.) `F`, `f#` y `fb` siempre son NOTA_LETRA.
 
 **Cómo saber si una gramática es ambigua.** No existe un algoritmo que lo decida para cualquier GLC: es un problema **indecidible**. Pero hay herramientas que sirven en la práctica, y la ventana **Herramientas → Gramáticas** (F10) las aplica a cualquier gramática que se escriba en ella (`gramatica/Ambiguedad.java`):
 
@@ -1271,7 +1271,7 @@ La máquina debe ser **determinista**: el simulador marca un error si hay dos tr
 | 4.1–4.4 Análisis léxico, tabla de tokens, errores | `lexico/*`, pestañas Tokens (con códigos de token) y Errores del IDE |
 | 4.5 Generadores léxicos | `generador/*`, [generador_lexico.md](generador_lexico.md) |
 | 5.1–5.2 Gramáticas, GLC | §5.1–5.2, `gramatica/GramaticaRitmo` |
-| 5.3 Árboles de derivación | §5.3; IDE F11 (árbol de derivación completo y derivación por la izquierda) y pestaña Árbol sintáctico (AST) |
+| 5.3 Árboles de derivación | §5.3; pestañas Árbol de derivación y Árbol abstracto (AST); IDE F11 (traza, árbol de derivación y derivación por la izquierda) |
 | 5.4 Forma normal de Chomsky | §5.4, `gramatica/FormaNormalChomsky` y `gramatica/CYK`, IDE F10 (pestañas Forma normal de Chomsky y Probar cadena) |
 | 5.5 Diagramas de sintaxis | §5.5 |
 | 5.6 Ambigüedad | §5.6, `gramatica/Ambiguedad`, IDE F10 (pestañas Ambigüedad y Probar cadena) |
