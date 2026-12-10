@@ -153,7 +153,7 @@ Las palabras reservadas, instrumentos, modos, dinámicas, tipos, booleanos y ope
 
 ## 4. Gramática (EBNF)
 
-Esta es la versión **EBNF**, más fácil de leer. Para el análisis formal (FIRST, FOLLOW, matriz predictiva) se usa la versión en **BNF pura, factorizada por la izquierda**, que está en [teoria.md §5.2](teoria.md#52-gramática-libre-de-contexto-del-lenguaje) y en `gramatica/GramaticaRitmo.java`. Se verificó que esa versión es **LL(1)**: la matriz predictiva no tiene conflictos (Herramientas → Gramática LL(1), F10).
+Esta es la versión **EBNF**, más fácil de leer. Para el análisis formal (FIRST, FOLLOW, matriz predictiva) se usa la versión en **BNF pura, factorizada por la izquierda**, que está en [teoria.md §5.2](teoria.md#52-gramática-libre-de-contexto-del-lenguaje) y en `gramatica/GramaticaRitmo.java`. Se verificó que esa versión es **LL(1)**: la matriz predictiva no tiene conflictos (Herramientas → Gramáticas, F10).
 
 ```
 programa        → sentencia* FIN

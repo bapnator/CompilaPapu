@@ -7,7 +7,8 @@ Documento de apoyo para **Lenguajes y Autómatas I (SCD-1015)**. Explica, tema p
 
 > **Herramientas en el IDE.** Casi todas las tablas de este documento las calcula el propio compilador, y se pueden ver en vivo:
 > - **Herramientas → Generador léxico y autómatas (F9):** muestra la ER, el AFND de Thompson, el AFD por subconjuntos, el AFD mínimo, su diagrama, y permite probar cadenas.
-> - **Herramientas → Gramática LL(1) (F10):** muestra la gramática, los conjuntos FIRST y FOLLOW y la matriz predictiva.
+> - **Herramientas → Gramáticas (F10):** para la gramática de `.ritmo` o cualquier otra que se escriba: conjuntos FIRST y FOLLOW, matriz predictiva, análisis de ambigüedad, conversión a forma normal de Chomsky y prueba de cadenas con CYK.
+> - **Herramientas → Analizar con la tabla LL(1) (F11):** traza pila | entrada | acción, árbol de derivación y derivación por la izquierda del archivo abierto.
 > - **Herramientas → Simulador de Máquinas de Turing (F8):** ejecuta máquinas de Turing paso a paso.
 
 ## Índice
@@ -756,6 +757,38 @@ M → +   R → -   P → *   Q → /   A → (   C → )
 ```
 Todas las producciones son de la forma A → BC o A → a. La FNC sirve, por ejemplo, para el algoritmo CYK, pero no para un analizador LL(1): este necesita lo contrario (sin recursión izquierda y factorizada), que es lo que se hizo en la sección 5.2.
 
+**Conversión automática en el IDE.** `gramatica/FormaNormalChomsky.java` hace esta misma conversión para **cualquier** gramática que se escriba en la ventana **Herramientas → Gramáticas** (F10), pestaña *Forma normal de Chomsky*, y muestra la gramática después de cada paso:
+
+| Paso | Qué hace |
+|---|---|
+| 1. Nuevo símbolo inicial | Si S aparece del lado derecho, agrega S0 → S. Así S0 puede tener S0 → ε sin afectar a las demás producciones |
+| 2. Eliminar producciones ε | Calcula los anulables y reemplaza cada producción por sus versiones con y sin ellos |
+| 3. Eliminar producciones unitarias | A → B se reemplaza por las producciones no unitarias de todo lo que A alcanza con producciones unitarias |
+| 4. Eliminar símbolos inútiles | Quita los no generadores y los no alcanzables. Si S no genera nada, L(G) = ∅ |
+| 5. Terminales en cuerpos largos | a ↦ T_a, con T_a → a |
+| 6. Cuerpos de más de dos símbolos | A → X1 X2 X3 ↦ A → X1 A_1, A_1 → X2 X3. Si dos producciones terminan igual, comparten el no terminal nuevo |
+
+Al final se verifica que todas las producciones cumplan la forma. Para la gramática de `.ritmo` (93 producciones) resultan **281 producciones en FNC**.
+
+**Algoritmo CYK.** Con la gramática en FNC, `gramatica/CYK.java` decide si una cadena w = a1 … an pertenece a L(G) llenando una tabla triangular, de abajo hacia arriba:
+
+- V[i, 1] = { A | A → ai }
+- V[i, l] = { A | A → B C, con B ∈ V[i, k] y C ∈ V[i+k, l−k], para algún 1 ≤ k < l }
+- w ∈ L(G) si el símbolo inicial está en V[1, n]. Tarda O(n³ · |P|).
+
+Ejemplo con S → a S b | ε, cuya FNC (calculada por el IDE) es `S0 → ε | T_a S0_1 | T_a T_b`, `S → T_a S0_1 | T_a T_b`, `S0_1 → S T_b`, `T_a → a`, `T_b → b`. Para w = `a a b b`:
+
+| l \ i | 1: a | 2: a | 3: b | 4: b |
+|---|---|---|---|---|
+| **4** | **S0**, S | | | |
+| 3 | ∅ | S0_1 | | |
+| 2 | ∅ | S0, S | ∅ | |
+| 1 | T_a | T_a | T_b | T_b |
+
+S0 ∈ V[1, 4], así que `a a b b` ∈ L(G). Por ejemplo, V[2, 3] = {S0_1} porque `a b b` = (`a b`)(`b`), con S ∈ V[2, 2], T_b ∈ V[4, 1] y S0_1 → S T_b. En el IDE, la pestaña *Probar cadena* muestra esta tabla para cualquier cadena, y el botón *Tokens del archivo abierto* la llena con los tokens del programa del editor. Por ejemplo, `bosque_encantado.ritmo` tiene 221 tokens y CYK lo acepta en unos 60 ms.
+
+**Pruebas.** Se compararon CYK sobre la FNC y la gramática original con 16 979 cadenas (generadas al azar con las 8 gramáticas de ejemplo, la mitad con tokens alterados): aceptan exactamente las mismas.
+
 ### 5.5 Diagramas de sintaxis
 
 En estos diagramas, los rectángulos son **no terminales** y las cápsulas son **terminales** (tokens). Cada camino de izquierda a derecha es una forma válida.
@@ -879,6 +912,30 @@ flowchart TD
 3. **Comparaciones no asociativas.** `restoComparacion → opComparacion suma | ε` permite **una** sola comparación: `a < b < c` es un error.
 4. **"Else colgante".** En `si a si b X sino Y`, ¿el `sino` es del primer `si` o del segundo? En `.ritmo` los bloques llevan llaves `{ }` obligatorias, así que no hay ambigüedad: `si a { si b { X } sino { Y } }` es distinto de `si a { si b { X } } sino { Y }`.
 5. **Ambigüedades léxicas** (resueltas con las reglas de desempate de la especificación): `si` es palabra reservada y también nota; un dígito solo es NOTA, y dentro de una expresión el sintáctico lo toma como número (`primario → NOTA`).
+
+**Cómo saber si una gramática es ambigua.** No existe un algoritmo que lo decida para cualquier GLC: es un problema **indecidible**. Pero hay herramientas que sirven en la práctica, y la ventana **Herramientas → Gramáticas** (F10) las aplica a cualquier gramática que se escriba en ella (`gramatica/Ambiguedad.java`):
+
+| Herramienta | Qué dice | Pestaña |
+|---|---|---|
+| **Prueba LL(1)** | Si la matriz predictiva no tiene conflictos, la gramática **no es ambigua** (toda gramática LL(1) es no ambigua). Si los tiene, muestra las causas: recursión por la izquierda o falta de factorizar. Ojo: no ser LL(1) **no** implica ser ambigua | Ambigüedad, Matriz predictiva |
+| **Búsqueda de una cadena ambigua** | Recorre las derivaciones por la izquierda de las cadenas cortas (hasta 8 símbolos). Si llega a la misma forma sentencial por dos caminos, encontró una cadena con dos derivaciones: la gramática **es ambigua**, y muestra las dos derivaciones. Si no encuentra ninguna, no demuestra nada | Ambigüedad |
+| **Contar árboles** | Para una cadena concreta, cuenta sus árboles de derivación con la gramática original y dibuja dos de ellos. Si hay un ciclo A ⇒+ A (por ejemplo S → S S con S → ε), reporta **infinitos** árboles | Probar cadena |
+
+La ventana trae ejemplos para comparar:
+
+| Ejemplo | ¿LL(1)? | ¿Ambigua? | Cadena ambigua |
+|---|---|---|---|
+| E → E + E \| E * E \| ( E ) \| id | No | **Sí** | `id + id * id`: 2 árboles. La búsqueda encuentra `id + id + id` |
+| Expresiones con precedencia (E → E + T \| T, …) | No (recursión izquierda) | No | — (1 árbol) |
+| Expresiones factorizadas (E → T E', …) | Sí | No | — |
+| si-sino colgante (S → si c S \| si c S sino S \| a) | No | **Sí** | `si c si c a sino a`: 2 árboles |
+| si-sino con llaves (como `.ritmo`) | Sí | No | — |
+| S → S S \| ( S ) \| ε | No | **Sí** | ε y `( ) ( )`: infinitos árboles |
+| Lenguaje `.ritmo` | **Sí** | **No** | — |
+
+La segunda y la tercera fila muestran que **no ser LL(1) y ser ambigua son cosas distintas**: las dos gramáticas de expresiones con precedencia generan el mismo lenguaje sin ambigüedad, pero solo la factorizada es LL(1).
+
+En las pruebas, ninguna de las 5 183 cadenas generadas al azar con las gramáticas no ambiguas tuvo más de un árbol.
 
 ### 5.7 Tipos de analizadores sintácticos
 
@@ -1174,11 +1231,11 @@ La máquina debe ser **determinista**: el simulador marca un error si hay dos tr
 | 4.5 Generadores léxicos | `generador/*`, [generador_lexico.md](generador_lexico.md) |
 | 5.1–5.2 Gramáticas, GLC | §5.1–5.2, `gramatica/GramaticaRitmo` |
 | 5.3 Árboles de derivación | §5.3; IDE F11 (árbol de derivación completo y derivación por la izquierda) y F6 (AST) |
-| 5.4 Forma normal de Chomsky | §5.4 |
+| 5.4 Forma normal de Chomsky | §5.4, `gramatica/FormaNormalChomsky` y `gramatica/CYK`, IDE F10 (pestañas Forma normal de Chomsky y Probar cadena) |
 | 5.5 Diagramas de sintaxis | §5.5 |
-| 5.6 Ambigüedad | §5.6 |
+| 5.6 Ambigüedad | §5.6, `gramatica/Ambiguedad`, IDE F10 (pestañas Ambigüedad y Probar cadena) |
 | 5.7 Tipos de analizadores | §5.7 |
-| 5.8 FIRST, FOLLOW, matriz predictiva | `gramatica/AnalisisLL1`, `gramatica/AnalizadorPredictivo`, §5.8, IDE F10 (matriz) y F11 (traza pila/entrada/acción) |
+| 5.8 FIRST, FOLLOW, matriz predictiva | `gramatica/AnalisisLL1`, `gramatica/AnalizadorPredictivo`, §5.8, IDE F10 (matriz de cualquier gramática) y F11 (traza pila/entrada/acción) |
 | 5.9 Manejo de errores | `sintactico/AnalizadorSintactico`, §5.9 |
 | 5.10 Generadores sintácticos | §5.10 |
 | 6.1 Definición formal de una MT | `turing/MaquinaTuring`, §6.1, IDE F8 |

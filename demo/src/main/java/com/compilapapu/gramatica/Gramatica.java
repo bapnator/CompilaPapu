@@ -75,6 +75,20 @@ public final class Gramatica {
                 lista.add(new Produccion(lista.size() + 1, izquierda, List.copyOf(simbolos)));
             }
         }
+        if (lista.isEmpty()) throw new IllegalArgumentException("La gramática no tiene producciones");
+        return new Gramatica(lista);
+    }
+
+    /**
+     * Gramática con estas producciones (se renumeran 1, 2, 3...). El símbolo inicial es
+     * el lado izquierdo de la primera.
+     */
+    public static Gramatica de(List<Produccion> producciones) {
+        if (producciones.isEmpty()) throw new IllegalArgumentException("La gramática no tiene producciones");
+        List<Produccion> lista = new ArrayList<>();
+        for (Produccion p : producciones) {
+            lista.add(new Produccion(lista.size() + 1, p.izquierda(), List.copyOf(p.derecha())));
+        }
         return new Gramatica(lista);
     }
 
