@@ -530,7 +530,7 @@ Están documentados en la [especificación](especificacion.md#errores-léxicos):
 Ver [generador_lexico.md](generador_lexico.md): el generador propio del proyecto (ER → AFND → AFD → AFD mínimo → analizador por tabla) y un ejemplo con JFlex.
 
 ### 4.6 Caso de estudio
-`ejemplos/errores_lexicos.ritmo` produce 7 errores léxicos y ninguno sintáctico. `ejemplos/errores_lexicos_mal_formados.ritmo` produce 12, todos de lexemas mal formados (`140bpm`, `12abc`, `1#b`, `C9`...) que antes se partían en tokens válidos y el error salía como sintáctico; ahora son léxicos y, gracias al marcador `ERROR_LEXICO` que el sintáctico pone en su lugar, tampoco provocan errores sintácticos en cascada.
+`ejemplos/errores_lexicos.ritmo` produce 7 errores léxicos y ninguno sintáctico. `proyectos/errores_lexicos_mal_formados.ritmo` produce 12, todos de lexemas mal formados (`140bpm`, `12abc`, `1#b`, `C9`...) que antes se partían en tokens válidos y el error salía como sintáctico; ahora son léxicos y, gracias al marcador `ERROR_LEXICO` que el sintáctico pone en su lugar, tampoco provocan errores sintácticos en cascada.
 
 ---
 
