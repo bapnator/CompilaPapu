@@ -149,6 +149,8 @@ public class AnalizadorLexico {
             return;
         }
         if (actual() == '.') avanzar(); // puntillo opcional
+        // ":4abc" (un dígito solo puede seguir después del puntillo: ":4.5" es la duración ":4." y la nota 5)
+        if (!esDigito(actual()) && leerPegado()) return;
         if (FIGURAS.contains(figura)) agregar(TipoToken.DURACION);
         else error("Duración no válida '" + lexemaActual() + "' (usa 1, 2, 4, 8 o 16)");
     }
@@ -168,10 +170,13 @@ public class AnalizadorLexico {
         if (actual() == '/' && esDigito(siguiente())) {
             avanzar(); // '/'
             String denominador = leerDigitos();
+            if (leerPegado()) return;   // "4/4abc"
             if (numero.startsWith("0")) {
                 error("Numerador de compás no válido '" + lexemaActual() + "'");
             } else if (!FIGURAS.contains(denominador)) {
                 error("Denominador de compás no válido '" + lexemaActual() + "' (usa 1, 2, 4, 8 o 16)");
+            } else if (!cabeEnEntero(numero)) {
+                error(numeroGrande(numero));
             } else {
                 agregar(TipoToken.CIFRA_COMPAS);
             }
@@ -180,13 +185,16 @@ public class AnalizadorLexico {
 
         // Varios dígitos: siempre es un entero (ej. tempo 140)
         if (numero.length() > 1) {
-            agregar(TipoToken.ENTERO);
+            if (leerPegado()) return;   // "140bpm", "12abc"
+            if (cabeEnEntero(numero)) agregar(TipoToken.ENTERO);
+            else error(numeroGrande(numero));
             return;
         }
 
         // Un solo dígito: puede ser nota, silencio o entero (8, 9)
         char grado = numero.charAt(0);
         boolean conModificadores = leerModificadoresNota();
+        if (leerPegado()) return;       // "3abc", "1#b", "1^_", "7bajo"
 
         if (grado >= '1' && grado <= '7') {
             agregar(TipoToken.NOTA);
@@ -202,10 +210,6 @@ public class AnalizadorLexico {
     /**
      * Consume la parte (#|b)?(\^+|_+)? de una nota.
      *
-     * Regla 7 de desempate: una nota que termina en 'b' o '_' no puede ir pegada a
-     * una letra o dígito ("7bajo" es la nota 7 y el ID bajo). Si pasa, se regresa un
-     * carácter a la vez hasta que la nota quede bien separada.
-     *
      * @return true si leyó al menos un modificador.
      */
     private boolean leerModificadoresNota() {
@@ -216,11 +220,25 @@ public class AnalizadorLexico {
         } else if (actual() == '_') {
             while (actual() == '_') avanzar();
         }
-        while (pos > antes && esLetraODigito(actual())
-                && (fuente.charAt(pos - 1) == 'b' || fuente.charAt(pos - 1) == '_')) {
-            retroceder();
-        }
         return pos > antes;
+    }
+
+    /**
+     * Regla 7 de desempate: un número, nota, duración o cifra de compás no puede ir
+     * pegado a letras, dígitos ni a otros '#', '^' o '_' ("12abc", "140bpm", "1#b",
+     * "1^_", ":4abc"). Si después del lexema bien formado sigue uno de esos caracteres,
+     * se consume todo el pedazo [a-zA-Z0-9_#^]* y se reporta un solo error léxico, en
+     * vez de partirlo en tokens válidos que el sintáctico rechazaría después.
+     *
+     * @return true si el lexema estaba pegado (y ya se reportó el error).
+     */
+    private boolean leerPegado() {
+        if (!esLetra(actual()) && !esDigito(actual()) && actual() != '_' && actual() != '#' && actual() != '^') {
+            return false;
+        }
+        while (esLetraODigito(actual()) || actual() == '_' || actual() == '#' || actual() == '^') avanzar();
+        error(malFormado(lexemaActual()));
+        return true;
     }
 
     /**
@@ -242,8 +260,9 @@ public class AnalizadorLexico {
         // NOTA_LETRA con sostenido: C#, f#, G#5 (octava opcional de 0 a 8)
         if (palabra.length() == 1 && esLetraDeNota(palabra.charAt(0)) && actual() == '#') {
             avanzar();
-            if (actual() >= '0' && actual() <= '8') avanzar();
-            agregar(TipoToken.NOTA_LETRA);
+            String octava = leerDigitos();
+            if (octava.length() > 1 || octava.equals("9")) error(octavaFuera(lexemaActual()));
+            else agregar(TipoToken.NOTA_LETRA);
             return;
         }
 
@@ -253,7 +272,10 @@ public class AnalizadorLexico {
         } else if (esTonica(palabra)) {
             agregar(TipoToken.TONICA);
         } else if (esRepeticion(palabra)) {
-            agregar(TipoToken.REPETICION);
+            if (cabeEnEntero(palabra.substring(1))) agregar(TipoToken.REPETICION);
+            else error(numeroGrande(palabra));
+        } else if (esOctavaFuera(palabra)) {
+            error(octavaFuera(palabra));
         } else if (esNotaLetra(palabra)) {
             agregar(TipoToken.NOTA_LETRA);
         } else {
@@ -310,6 +332,16 @@ public class AnalizadorLexico {
         return i == palabra.length();
     }
 
+    /** [A-Ga-g]b?(9|[0-9][0-9]+): parece una nota con letra, pero la octava no es de 0 a 8 (C9, Bb12). */
+    private static boolean esOctavaFuera(String palabra) {
+        if (palabra.length() < 2 || !esLetraDeNota(palabra.charAt(0))) return false;
+        int i = palabra.charAt(1) == 'b' ? 2 : 1;
+        String octava = palabra.substring(i);
+        if (octava.isEmpty()) return false;
+        for (char c : octava.toCharArray()) if (!esDigito(c)) return false;
+        return octava.length() > 1 || octava.equals("9");
+    }
+
     private static boolean esLetraDeNota(char c) {
         return (c >= 'A' && c <= 'G') || (c >= 'a' && c <= 'g');
     }
@@ -321,6 +353,33 @@ public class AnalizadorLexico {
             if (!esDigito(palabra.charAt(i))) return false;
         }
         return true;
+    }
+
+    // ================================================================== mensajes
+    // Públicos para que la especificación del generador léxico use exactamente los mismos.
+
+    /** Mensaje para un lexema pegado (regla 7). */
+    public static String malFormado(String lex) {
+        if (lex.matches("[0-9][#b^_]+")) {
+            if (lex.charAt(0) == '0') return "El silencio '0' no lleva alteración ni cambio de octava: '" + lex + "'";
+            if (lex.charAt(0) == '8' || lex.charAt(0) == '9') return "Grado fuera de escala '" + lex + "' (usa 1 a 7)";
+            return "Nota mal formada '" + lex + "': lleva a lo más una alteración (# o b) y luego solo ^ o solo _ (ej. 1#^ o 5b_)";
+        }
+        return "Lexema mal formado '" + lex + "': un número, nota o duración no puede ir pegado a letras ni a otros símbolos; sepáralos con un espacio";
+    }
+
+    public static String octavaFuera(String lex) {
+        return "Octava fuera de rango en la nota '" + lex + "' (usa de 0 a 8, ej. C4)";
+    }
+
+    public static String numeroGrande(String lex) {
+        return "Número demasiado grande '" + lex + "' (el máximo es " + Integer.MAX_VALUE + ")";
+    }
+
+    /** ¿El número cabe en un int? Los ceros a la izquierda no cuentan. */
+    public static boolean cabeEnEntero(String digitos) {
+        String sinCeros = digitos.replaceFirst("^0+(?=.)", "");
+        return sinCeros.length() < 10 || (sinCeros.length() == 10 && sinCeros.compareTo(String.valueOf(Integer.MAX_VALUE)) <= 0);
     }
 
     // ================================================================== utilidades
@@ -352,12 +411,6 @@ public class AnalizadorLexico {
             columna++;
         }
         pos++;
-    }
-
-    /** Regresa un carácter (solo se usa dentro de una línea, nunca sobre un salto de línea). */
-    private void retroceder() {
-        pos--;
-        columna--;
     }
 
     private void marcarInicio() {

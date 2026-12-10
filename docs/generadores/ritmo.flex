@@ -10,6 +10,7 @@
 package com.compilapapu.jflex;
 
 import com.compilapapu.errores.ErrorCompilacion;
+import com.compilapapu.lexico.AnalizadorLexico;   // mensajes y verificación de números compartidos
 import com.compilapapu.lexico.TipoToken;
 import com.compilapapu.lexico.Token;
 
@@ -47,13 +48,10 @@ import java.util.List;
 %}
 
 /* ---------------------------------------------------------------- macros */
-FIGURA      = 1|2|4|8|16
-/* NOTA = [1-7](#|b)?(\^+|_+)? dividida según cómo termina (regla 7 de desempate) */
-NOTA_A      = [1-7]((#|b)?\^+|#)?
-NOTA_B      = [1-7](#|b)?_+|[1-7]b
-GRADO_MAL_A = [089]((#|b)?\^+|#)
-GRADO_MAL_B = [089]((#|b)?_+|b)
-PALABRA     = [a-zA-Z0-9]
+FIGURA        = 1|2|4|8|16
+/* Regla 7: lo que no puede ir pegado después de un número, nota, duración o compás */
+PEGADO        = [a-zA-Z0-9_#\^]*
+INICIO_PEGADO = [a-zA-Z_#\^]
 
 %%
 
@@ -71,25 +69,29 @@ PALABRA     = [a-zA-Z0-9]
                               if (yylength() == 1) error("Duración no válida: falta la figura después de ':' (usa 1, 2, 4, 8 o 16)");
                               else error("Duración no válida '" + yytext() + "' (usa 1, 2, 4, 8 o 16)");
                             }
+":"[0-9]+"."?{INICIO_PEGADO}{PEGADO}   { error(AnalizadorLexico.malFormado(yytext())); }
 
-[1-9][0-9]*"/"({FIGURA})    { return token(TipoToken.CIFRA_COMPAS); }
+[1-9][0-9]*"/"({FIGURA})    {
+                              String numerador = yytext().substring(0, yytext().indexOf('/'));
+                              if (!AnalizadorLexico.cabeEnEntero(numerador)) error(AnalizadorLexico.numeroGrande(numerador));
+                              else return token(TipoToken.CIFRA_COMPAS);
+                            }
 [0-9]+"/"[0-9]+             {
                               if (yytext().startsWith("0")) error("Numerador de compás no válido '" + yytext() + "'");
                               else error("Denominador de compás no válido '" + yytext() + "' (usa 1, 2, 4, 8 o 16)");
                             }
+[0-9]+"/"[0-9]+{INICIO_PEGADO}{PEGADO} { error(AnalizadorLexico.malFormado(yytext())); }
 
-/* Nota que termina en b o _ pegada a una letra o dígito: se regresa un carácter
- * ("7bajo" → NOTA 7 + ID bajo). La parte después de '/' es contexto posterior. */
-{NOTA_B}/{PALABRA}          { yypushback(1); return token(TipoToken.NOTA); }
-{NOTA_A}|{NOTA_B}           { return token(TipoToken.NOTA); }
+[1-7]("#"|"b")?("^"+|"_"+)? { return token(TipoToken.NOTA); }
 "0"                         { return token(TipoToken.SILENCIO); }
-[89]|[0-9][0-9]+            { return token(TipoToken.ENTERO); }
-{GRADO_MAL_B}/{PALABRA}     {
-                              yypushback(1);
-                              if (yylength() == 1) return token(yytext().equals("0") ? TipoToken.SILENCIO : TipoToken.ENTERO);
-                              errorGrado();
+[89]|[0-9][0-9]+            {
+                              if (!AnalizadorLexico.cabeEnEntero(yytext())) error(AnalizadorLexico.numeroGrande(yytext()));
+                              else return token(TipoToken.ENTERO);
                             }
-{GRADO_MAL_A}|{GRADO_MAL_B} { errorGrado(); }
+[089](("#"|"b")("^"+|"_"+)?|"^"+|"_"+)   { errorGrado(); }
+/* Regla 7: va después de las reglas de dígitos, así solo gana cuando el lexema es
+ * más largo que el bien formado ("12abc", "140bpm", "1#b", "1^_", "7bajo") */
+[0-9]{PEGADO}               { error(AnalizadorLexico.malFormado(yytext())); }
 
 /* palabras reservadas: antes que ID */
 "titulo"                    { return token(TipoToken.KW_TITULO); }
@@ -112,9 +114,14 @@ PALABRA     = [a-zA-Z0-9]
 "pp"|"p"|"mp"|"mf"|"f"|"ff" { return token(TipoToken.DINAMICA); }
 
 ("do"|"re"|"mi"|"fa"|"sol"|"la"|"si")("#"|"b")?   { return token(TipoToken.TONICA); }
-"x"[1-9][0-9]*              { return token(TipoToken.REPETICION); }
+"x"[1-9][0-9]*              {
+                              if (!AnalizadorLexico.cabeEnEntero(yytext().substring(1))) error(AnalizadorLexico.numeroGrande(yytext()));
+                              else return token(TipoToken.REPETICION);
+                            }
 /* después de DINAMICA: "f" sola es forte; "F", "f#" y "fb" son notas */
 [A-Ga-g]("#"|"b")?[0-8]?    { return token(TipoToken.NOTA_LETRA); }
+/* antes de ID: "C9" o "Bb12" parecen notas, pero la octava no es de 0 a 8 */
+[A-Ga-g]("#"|"b")?(9|[0-9][0-9]+)   { error(AnalizadorLexico.octavaFuera(yytext())); }
 [a-zA-Z_][a-zA-Z0-9_]*      { return token(TipoToken.ID); }
 
 /* operadores */

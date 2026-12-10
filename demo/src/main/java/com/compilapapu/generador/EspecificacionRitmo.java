@@ -1,5 +1,7 @@
 package com.compilapapu.generador;
 
+import com.compilapapu.lexico.AnalizadorLexico;
+
 import java.util.List;
 
 import static com.compilapapu.lexico.TipoToken.*;
@@ -19,7 +21,9 @@ import static com.compilapapu.lexico.TipoToken.*;
 public final class EspecificacionRitmo {
 
     private static final String FIGURAS = "(1|2|4|8|16)";
-    private static final String NO_PALABRA = "[a-zA-Z0-9]";
+    /** Regla 7: lo que no puede ir pegado después de un número, nota, duración o cifra de compás. */
+    private static final String PEGADO = "[a-zA-Z0-9_#\\^]*";
+    private static final String INICIO_PEGADO = "[a-zA-Z_#\\^]";
 
     private static AnalizadorGenerado analizador;
 
@@ -40,20 +44,21 @@ public final class EspecificacionRitmo {
                 Regla.error("ERROR_DURACION", ":([0-9]+\\.?)?", lex -> lex.equals(":")
                         ? "Duración no válida: falta la figura después de ':' (usa 1, 2, 4, 8 o 16)"
                         : "Duración no válida '" + lex + "' (usa 1, 2, 4, 8 o 16)"),
+                Regla.error("ERROR_PEGADO", ":[0-9]+\\.?" + INICIO_PEGADO + PEGADO, AnalizadorLexico::malFormado),
 
-                Regla.token(CIFRA_COMPAS, "[1-9][0-9]*/" + FIGURAS),
+                Regla.token(CIFRA_COMPAS, "[1-9][0-9]*/" + FIGURAS).verificando(EspecificacionRitmo::numeradorGrande),
                 Regla.error("ERROR_COMPAS", "[0-9]+/[0-9]+", lex -> lex.startsWith("0")
                         ? "Numerador de compás no válido '" + lex + "'"
                         : "Denominador de compás no válido '" + lex + "' (usa 1, 2, 4, 8 o 16)"),
+                Regla.error("ERROR_PEGADO", "[0-9]+/[0-9]+" + INICIO_PEGADO + PEGADO, AnalizadorLexico::malFormado),
 
-                // NOTA → [1-7](#|b)?(\^+|_+)?   dividida en dos: si termina en 'b' o '_'
-                // no puede ir pegada a una letra o dígito (regla 7: "7 bajo" no es "7b ajo")
-                new Regla("NOTA", "[1-7]((#|b)?\\^+|#)?", NOTA, null, null),
-                new Regla("NOTA", "[1-7](#|b)?_+|[1-7]b", NOTA, null, null).noSeguidaDe(NO_PALABRA),
+                Regla.token(NOTA, "[1-7](#|b)?(\\^+|_+)?"),
                 Regla.token(SILENCIO, "0"),
-                Regla.token(ENTERO, "[89]|[0-9][0-9]+"),
-                Regla.error("ERROR_GRADO", "[089]((#|b)?\\^+|#)", EspecificacionRitmo::errorGrado),
-                Regla.error("ERROR_GRADO", "[089]((#|b)?_+|b)", EspecificacionRitmo::errorGrado).noSeguidaDe(NO_PALABRA),
+                Regla.token(ENTERO, "[89]|[0-9][0-9]+").verificando(EspecificacionRitmo::enteroGrande),
+                Regla.error("ERROR_GRADO", "[089]((#|b)(\\^+|_+)?|\\^+|_+)", EspecificacionRitmo::errorGrado),
+                // Regla 7: va después de las reglas de dígitos, así solo gana cuando el lexema
+                // es más largo que el bien formado ("12abc", "140bpm", "1#b", "1^_", "7bajo")
+                Regla.error("ERROR_PEGADO", "[0-9]" + PEGADO, AnalizadorLexico::malFormado),
 
                 // ---- palabras reservadas (antes que ID)
                 Regla.token(KW_TITULO, "titulo"),
@@ -75,9 +80,12 @@ public final class EspecificacionRitmo {
                 Regla.token(DINAMICA, "pp|p|mp|mf|f|ff"),
 
                 Regla.token(TONICA, "(do|re|mi|fa|sol|la|si)(#|b)?"),
-                Regla.token(REPETICION, "x[1-9][0-9]*"),
+                Regla.token(REPETICION, "x[1-9][0-9]*").verificando(lex -> enteroGrande(lex.substring(1)) == null
+                        ? null : AnalizadorLexico.numeroGrande(lex)),
                 // después de DINAMICA: "f" sola es forte; "f#", "fb" y "F" son notas
                 Regla.token(NOTA_LETRA, "[A-Ga-g](#|b)?[0-8]?"),
+                // antes de ID: "C9" o "Bb12" parecen notas, pero la octava no es de 0 a 8
+                Regla.error("ERROR_OCTAVA", "[A-Ga-g](#|b)?(9|[0-9][0-9]+)", AnalizadorLexico::octavaFuera),
                 Regla.token(ID, "[a-zA-Z_][a-zA-Z0-9_]*"),
 
                 // ---- operadores
@@ -105,6 +113,15 @@ public final class EspecificacionRitmo {
                 Regla.token(PAR_DER, "\\)"),
                 Regla.token(COMA, ",")
         );
+    }
+
+    private static String enteroGrande(String lex) {
+        return AnalizadorLexico.cabeEnEntero(lex) ? null : AnalizadorLexico.numeroGrande(lex);
+    }
+
+    private static String numeradorGrande(String lex) {
+        String numerador = lex.substring(0, lex.indexOf('/'));
+        return AnalizadorLexico.cabeEnEntero(numerador) ? null : AnalizadorLexico.numeroGrande(numerador);
     }
 
     private static String errorGrado(String lex) {

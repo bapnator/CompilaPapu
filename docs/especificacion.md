@@ -141,6 +141,7 @@ Cada tipo de token tiene un **código numérico** (`TipoToken.codigo()`) que la 
 | Operador | 501–515 | 501 `OP_ASIG`, 502 `OP_SUMA`, 503 `OP_RESTA`, 504 `OP_MULT`, 505 `OP_DIV`, 506 `OP_IGUAL`, 507 `OP_DIFERENTE`, 508 `OP_MENOR`, 509 `OP_MAYOR`, 510 `OP_MENOR_IGUAL`, 511 `OP_MAYOR_IGUAL`, 512 `OP_Y`, 513 `OP_O`, 514 `OP_NO`, 515 `LIGADURA` |
 | Delimitador | 601–608 | 601 `BARRA_COMPAS`, 602 `LLAVE_IZQ`, 603 `LLAVE_DER`, 604 `CORCHETE_IZQ`, 605 `CORCHETE_DER`, 606 `PAR_IZQ`, 607 `PAR_DER`, 608 `COMA` |
 | Comentario | 701 | 701 `COMENTARIO` |
+| Error léxico | 900 | 900 `ERROR_LEXICO`: no lo genera el léxico; el sintáctico lo pone donde hubo un error léxico (ver la recuperación de errores en §4) |
 | Fin de archivo | 0 | 0 `FIN` |
 
 ---
@@ -173,7 +174,7 @@ Las palabras reservadas, instrumentos, modos, dinámicas, tipos, booleanos y ope
 4. **`si` tiene doble uso.** Es palabra reservada para condiciones, pero después de `escala =` se acepta como la nota si. `si#` y `sib` siempre son TONICA.
 5. **Barra diagonal.** Dígitos, `/` y dígitos, todo pegado, es una cifra de compás: `8/2`. Si después de la `/` no hay un dígito, la `/` es una división (o el inicio de un comentario `//`). Para dividir números se escriben espacios: `8 / 2`.
 6. **Mayúsculas y minúsculas se distinguen.** `tempo` es palabra reservada y `Tempo` es un ID.
-7. **Bemol y octava abajo.** Una nota que termina en `b` o `_` no puede ir pegada a una letra o dígito: `7b` es una nota, pero `7bajo` es la nota `7` seguida del ID `bajo`. Si pasa, la nota se acorta un carácter a la vez hasta que quede separada.
+7. **Nada pegado a un número.** Un número, nota, silencio, duración o cifra de compás no puede ir pegado a letras, dígitos ni a otros `#`, `^` o `_`. Si pasa, todo el pedazo es **un solo error léxico** (lexema mal formado), en vez de partirse en tokens válidos que luego rechazaría el sintáctico: `12abc`, `140bpm`, `7bajo`, `3abc`, `1#b`, `1^_`, `:4abc` y `4/4abc` son errores léxicos. Para escribir una nota y luego otra cosa se deja un espacio: `7 bajo`.
 8. **Notas con letra.** Una letra de la A a la G sola (o con `b`, `#` y una octava) es NOTA_LETRA, en mayúscula o minúscula: `c`, `Bb` y `g3` son notas, no nombres de variable; `cb` es do bemol. Con más letras ya es un ID (`cama`, `bajo_1`). La excepción es `f` sola, que sigue siendo la dinámica *forte*; dentro de una lista de notas el sintáctico la toma como la nota F (`F`, `f#` y `fb` siempre son notas).
 
 ### Errores léxicos
@@ -186,6 +187,12 @@ Las palabras reservadas, instrumentos, modos, dinámicas, tipos, booleanos y ope
 | Silencio con alteración u octava | `0#`, `0^` |
 | Duración no válida | `:3`, `:` |
 | Cifra de compás no válida | `4/3`, `04/4` |
+| Lexema mal formado (regla 7) | `12abc`, `140bpm`, `7bajo`, `:4abc`, `4/4abc` |
+| Nota mal formada | `1#b`, `1^_`, `1##` (más de una alteración, o `^` y `_` juntos) |
+| Octava fuera de rango | `C9`, `C#9`, `Bb12` (la octava va de 0 a 8) |
+| Número demasiado grande | `99999999999`, `x99999999999` (el máximo es 2147483647) |
+
+Todos estos se reportan con fase **Léxico**: si el texto no forma un lexema válido, es error léxico aunque pudiera partirse en pedazos que sí son tokens. El sintáctico solo reporta tokens válidos puestos en un orden que la gramática no acepta (por ejemplo `escala = dos mayor`: `dos` es un ID válido, pero ahí se espera una tónica).
 
 ---
 
@@ -251,6 +258,7 @@ argumentos      → expresion ( ',' expresion )*
 
 **Recuperación de errores (modo pánico).** Al encontrar un error sintáctico se reporta y se descartan tokens hasta el inicio de la siguiente sentencia (o del siguiente elemento musical, si el error está dentro de una pista). Así se reportan varios errores en una sola compilación. Además:
 - Si falta un token al final de una línea (por ejemplo `escala = do` sin `mayor`), el error se marca justo después del último token de esa línea, no en la línea siguiente.
+- **Token de error.** Donde el léxico rechazó un lexema, el sintáctico pone un marcador `ERROR_LEXICO`. El marcador ocupa el lugar del valor, nombre, nota o cifra que se esperaba (en `entero vueltas = 99999999999` cuenta como el valor), y donde no se esperaba nada se salta. Así un error léxico nunca produce errores sintácticos en cascada, ni siquiera en las líneas siguientes.
 - Si el analizador léxico ya reportó un error en ese lugar, no se agrega un error sintáctico que solo sería su consecuencia.
 - `repetir { … }`, `transponer { … }` y `si { … }` sin valor reportan qué falta y se sigue analizando el bloque.
 - En una lista de notas, `{C D E}` reporta la coma que falta, `{C, D,}` la coma que sobra y `piano {C, D}` el `=` que falta, y en los tres casos se sigue leyendo la lista. Un error en una nota se salta hasta la siguiente coma.
@@ -290,6 +298,8 @@ argumentos      → expresion ( ',' expresion )*
 ---
 
 ## 6. Reglas semánticas
+
+> **Retirado.** El analizador semántico ya no forma parte del compilador; su código quedó en `demo/muerto/semantico/`. Estas reglas se conservan solo como referencia: el IDE ya no las verifica.
 
 ### Variables y tipos
 1. Toda variable debe **declararse antes de usarse**.

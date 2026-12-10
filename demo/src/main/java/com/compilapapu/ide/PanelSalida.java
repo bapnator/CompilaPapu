@@ -3,7 +3,6 @@ package com.compilapapu.ide;
 import com.compilapapu.ast.Nodo;
 import com.compilapapu.errores.ErrorCompilacion;
 import com.compilapapu.lexico.Token;
-import com.compilapapu.semantico.Simbolo;
 
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
@@ -25,7 +24,7 @@ import java.util.function.BiConsumer;
 
 /**
  * Panel inferior con los resultados de cada fase:
- * Tokens (léxico), Árbol sintáctico, Tabla de símbolos (semántico), Errores y Consola.
+ * Tokens (léxico), Árbol sintáctico, Errores y Consola.
  */
 public class PanelSalida extends JTabbedPane {
 
@@ -34,8 +33,6 @@ public class PanelSalida extends JTabbedPane {
 
     private final DefaultTableModel modeloTokens =
             modeloNoEditable("#", "Lexema", "Token", "Código", "Categoría", "Línea", "Columna");
-    private final DefaultTableModel modeloSimbolos =
-            modeloNoEditable("Nombre", "Categoría", "Tipo", "Ámbito", "Línea", "Valor / detalle", "Usado");
     private final DefaultTableModel modeloErrores =
             modeloNoEditable("Tipo", "Fase", "Línea", "Columna", "Descripción");
 
@@ -45,7 +42,6 @@ public class PanelSalida extends JTabbedPane {
 
     private final JScrollPane panelTokens;
     private final JScrollPane panelArbol;
-    private final JScrollPane panelSimbolos;
     private final JScrollPane panelErrores;
     private final JScrollPane panelConsola;
 
@@ -66,10 +62,6 @@ public class PanelSalida extends JTabbedPane {
         anchoMaximo(tablaTokens, 3, 70);
         anchoMaximo(tablaTokens, 5, 70);
         anchoMaximo(tablaTokens, 6, 70);
-
-        JTable tablaSimbolos = new JTable(modeloSimbolos);
-        anchoMaximo(tablaSimbolos, 4, 60);
-        anchoMaximo(tablaSimbolos, 6, 60);
 
         tablaErrores.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         anchoMaximo(tablaErrores, 0, 100);
@@ -118,13 +110,11 @@ public class PanelSalida extends JTabbedPane {
 
         panelTokens = new JScrollPane(tablaTokens);
         panelArbol = new JScrollPane(arbol);
-        panelSimbolos = new JScrollPane(tablaSimbolos);
         panelErrores = new JScrollPane(tablaErrores);
         panelConsola = new JScrollPane(consola);
 
         addTab("Tokens", panelTokens);
         addTab("Árbol sintáctico", panelArbol);
-        addTab("Tabla de símbolos", panelSimbolos);
         addTab("Errores", panelErrores);
         addTab("Consola", panelConsola);
         setSelectedComponent(panelConsola);
@@ -146,7 +136,6 @@ public class PanelSalida extends JTabbedPane {
 
     public void limpiar() {
         modeloTokens.setRowCount(0);
-        modeloSimbolos.setRowCount(0);
         modeloErrores.setRowCount(0);
         arbol.setModel(new DefaultTreeModel(new DefaultMutableTreeNode("(ejecuta el análisis sintáctico)")));
         consola.setText("");
@@ -161,19 +150,6 @@ public class PanelSalida extends JTabbedPane {
     public void agregarError(ErrorCompilacion e) {
         modeloErrores.addRow(new Object[]{e.advertencia() ? "Advertencia" : "Error", e.fase(), e.linea(), e.columna(), e.mensaje()});
         actualizarTituloErrores();
-    }
-
-    public void agregarSimbolo(Simbolo s) {
-        String categoria = switch (s.getCategoria()) {
-            case VARIABLE -> "variable";
-            case PISTA -> "pista";
-            case FUNCION -> "función";
-        };
-        String tipo = s.getCategoria() == Simbolo.Categoria.FUNCION ? "predefinida"
-                : s.getTipo() == null ? "-" : s.getTipo().toString();
-        Object linea = s.getLinea() > 0 ? s.getLinea() : "-";
-        String usado = s.getCategoria() == Simbolo.Categoria.VARIABLE ? (s.isUsado() ? "sí" : "no") : "-";
-        modeloSimbolos.addRow(new Object[]{s.getNombre(), categoria, tipo, s.getAmbito(), linea, s.descripcionValor(), usado});
     }
 
     public void mostrarArbol(Nodo raiz) {
@@ -195,7 +171,6 @@ public class PanelSalida extends JTabbedPane {
 
     public void mostrarTokens() { setSelectedComponent(panelTokens); }
     public void mostrarArbol() { setSelectedComponent(panelArbol); }
-    public void mostrarSimbolos() { setSelectedComponent(panelSimbolos); }
     public void mostrarErrores() { setSelectedComponent(panelErrores); }
     public void mostrarConsola() { setSelectedComponent(panelConsola); }
 

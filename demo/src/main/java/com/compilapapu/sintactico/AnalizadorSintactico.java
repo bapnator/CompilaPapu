@@ -68,6 +68,7 @@ public class AnalizadorSintactico {
         this.erroresLexicos = erroresLexicos;
         // Los comentarios no participan en la gramática
         for (Token t : entrada) if (t.tipo() != COMENTARIO) tokens.add(t);
+        insertarMarcadoresDeError();
         Token ultimo = tokens.isEmpty() ? null : tokens.get(tokens.size() - 1);
         int linea = ultimo == null ? 1 : ultimo.linea();
         int columna = ultimo == null ? 1 : ultimo.columna() + ultimo.lexema().length();
@@ -75,6 +76,22 @@ public class AnalizadorSintactico {
     }
 
     public List<ErrorCompilacion> getErrores() { return errores; }
+
+    /**
+     * Token de error. Donde el léxico rechazó un lexema (y lo descartó) se pone un
+     * ERROR_LEXICO en su lugar. El sintáctico lo acepta como el valor, nombre, nota o
+     * cifra que se esperaba ahí, o lo salta sin reportar nada: ese error ya es del léxico.
+     * Sin esto, en "entero vueltas = 99999999999" el número desaparece y el sintáctico
+     * tomaría como valor lo que hay en la línea siguiente, con errores en cascada.
+     */
+    private void insertarMarcadoresDeError() {
+        for (ErrorCompilacion e : erroresLexicos) {
+            if (e.advertencia()) continue;
+            int i = 0;
+            while (i < tokens.size() && comparar(tokens.get(i).linea(), tokens.get(i).columna(), e.linea(), e.columna()) < 0) i++;
+            tokens.add(i, new Token(ERROR_LEXICO, "", e.linea(), e.columna()));
+        }
+    }
 
     // ================================================================== programa y sentencias
 
@@ -134,7 +151,7 @@ public class AnalizadorSintactico {
                 avanzar();
                 esperar(OP_ASIG, "Se esperaba '=' después de 'escala'");
                 // "si" es palabra reservada (condicional) pero aquí funciona como la nota si
-                if (!es(TONICA) && !es(KW_SI)) {
+                if (!es(TONICA) && !es(KW_SI) && !es(ERROR_LEXICO)) {
                     errorFaltante("Se esperaba la nota base de la escala (do, re, mi, fa, sol, la, si), pero se encontró "
                             + describir(actual()));
                 }
@@ -219,7 +236,7 @@ public class AnalizadorSintactico {
         Integer veces = null;
         if (es(REPETICION)) {
             Token r = avanzar();
-            veces = aEntero(r, r.lexema().substring(1));
+            veces = aEntero(r.lexema().substring(1));
         }
         Token abre = esperar(LLAVE_IZQ, "Se esperaba '{' después de 'repeticion' (ej. repeticion { piano = {C, D, E, F} })");
         List<Sentencia.Secuencia> secuencias = new ArrayList<>();
@@ -299,7 +316,7 @@ public class AnalizadorSintactico {
     }
 
     private Token notaLetra(String mensaje) {
-        if (es(NOTA_LETRA) || es(DINAMICA)) return avanzar();
+        if (es(NOTA_LETRA) || es(DINAMICA) || es(ERROR_LEXICO)) return avanzar();
         if (es(NOTA)) {
             return error("En una lista las notas se escriben con letra (C, D, E, F, G, A, B), no con grados como '"
                     + actual().lexema() + "'");
@@ -397,7 +414,7 @@ public class AnalizadorSintactico {
                     veces = new Expresion.Entero(1, t.linea(), t.columna());
                 } else if (es(REPETICION)) {
                     Token r = avanzar();
-                    veces = new Expresion.Entero(aEntero(r, r.lexema().substring(1)), r.linea(), r.columna());
+                    veces = new Expresion.Entero(aEntero(r.lexema().substring(1)), r.linea(), r.columna());
                 } else {
                     veces = expresion();
                 }
@@ -567,7 +584,7 @@ public class AnalizadorSintactico {
         switch (t.tipo()) {
             case ENTERO, SILENCIO -> {
                 avanzar();
-                return new Expresion.Entero(aEntero(t, t.lexema()), t.linea(), t.columna());
+                return new Expresion.Entero(aEntero(t.lexema()), t.linea(), t.columna());
             }
             case NOTA -> {
                 // Un dígito solo (1..7) dentro de una expresión es un número entero
@@ -576,6 +593,11 @@ public class AnalizadorSintactico {
                     return new Expresion.Entero(t.lexema().charAt(0) - '0', t.linea(), t.columna());
                 }
                 return error("La nota '" + t.lexema() + "' solo puede usarse dentro de una frase { ... } o una pista");
+            }
+            case ERROR_LEXICO -> {
+                // el léxico ya reportó este valor; se usa 0 para seguir analizando
+                avanzar();
+                return new Expresion.Entero(0, t.linea(), t.columna());
             }
             case CADENA -> {
                 avanzar();
@@ -607,7 +629,8 @@ public class AnalizadorSintactico {
                         + t.lexema().replace("/", " / "));
             }
             default -> {
-                return error("Se esperaba un valor (número, texto, verdadero/falso, variable o frase) pero se encontró "
+                // "tempo = 120 +" al final de la línea: el valor que falta se marca ahí, no en la línea siguiente
+                return errorFaltante("Se esperaba un valor (número, texto, verdadero/falso, variable o frase) pero se encontró "
                         + describir(t));
             }
         }
@@ -661,6 +684,10 @@ public class AnalizadorSintactico {
     /** Si el token actual es del tipo esperado lo consume; si no, es un error de "falta X". */
     private Token esperar(TipoToken tipo, String mensaje) {
         if (es(tipo)) return avanzar();
+        // El marcador de error léxico ocupa el lugar de un valor (nombre, cifra, nota, modo...),
+        // pero no el de un operador o delimitador: un ')' o '}' que falta sigue siendo un error
+        // (aunque no se reporta si cae justo en el marcador).
+        if (es(ERROR_LEXICO) && tipo.codigo() < 500) return avanzar();
         return errorFaltante(mensaje + ", pero se encontró " + describir(actual()));
     }
 
@@ -710,6 +737,7 @@ public class AnalizadorSintactico {
     private boolean causadoPorErrorLexico() {
         Token t = actual();
         Token previo = pos > 0 ? tokens.get(pos - 1) : null;
+        if (t.tipo() == ERROR_LEXICO || (previo != null && previo.tipo() == ERROR_LEXICO)) return true;
         for (ErrorCompilacion e : erroresLexicos) {
             boolean despuesDelPrevio = previo == null || comparar(e.linea(), e.columna(), previo.linea(), previo.columna()) > 0;
             boolean antesDelActual = t.tipo() == FIN || comparar(e.linea(), e.columna(), t.linea(), t.columna()) <= 0;
@@ -722,13 +750,12 @@ public class AnalizadorSintactico {
         return l1 != l2 ? Integer.compare(l1, l2) : Integer.compare(c1, c2);
     }
 
-    private int aEntero(Token t, String texto) {
-        try {
-            return Integer.parseInt(texto);
-        } catch (NumberFormatException e) {
-            errores.add(new ErrorCompilacion(FASE, t.linea(), t.columna(), "El número '" + t.lexema() + "' es demasiado grande"));
-            return 0;
-        }
+    /**
+     * Convierte el lexema de un ENTERO o REPETICION. Un número que no cabe en un int es
+     * un error LÉXICO: el analizador léxico ya lo rechazó y nunca llega aquí como token.
+     */
+    private static int aEntero(String texto) {
+        return Integer.parseInt(texto);
     }
 
     private static String describir(Token t) {

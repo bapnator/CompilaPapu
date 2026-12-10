@@ -1,9 +1,16 @@
+// ===== Errores léxicos básicos =====
+// Cada línea marcada con "<--" tiene UN error léxico. Fuera de esos lexemas
+// el programa está bien escrito, así que el sintáctico no reporta nada.
 titulo = "Prueba con errores léxicos"
-tempo = 120 @
-compas = 4/3
+tempo = 120 @                // <-- carácter no reconocido '@'
+compas = 4/3                 // <-- denominador de compás no válido (usa 1, 2, 4, 8 o 16)
 escala = do mayor
 
 melodia piano {
-    1:3 8# 0^ 5:4 $ |
-    "sin cerrar
+    1:3 5:4 |                // <-- duración no válida ':3'
+    8#:4 5:4 |               // <-- grado fuera de escala '8#' (los grados van de 1 a 7)
+    0^:4 5:4 |               // <-- el silencio '0' no lleva cambio de octava
+    1:4 $ 5:4 |              // <-- carácter no reconocido '$'
 }
+
+texto nombre = "sin cerrar   // <-- falta la comilla de cierre

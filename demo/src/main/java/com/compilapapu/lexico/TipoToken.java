@@ -7,7 +7,8 @@ package com.compilapapu.lexico;
  *   100–199  palabras reservadas         500–599  operadores
  *   200–299  elementos musicales         600–699  delimitadores
  *   300–399  literales                   700–799  comentarios
- *   400–499  identificadores               0      fin de archivo
+ *   400–499  identificadores             900      marcador de error léxico
+ *                                          0      fin de archivo
  * </pre>
  */
 public enum TipoToken {
@@ -73,6 +74,12 @@ public enum TipoToken {
     // Comentarios
     COMENTARIO(701),
 
+    /**
+     * Marcador de un lexema que el léxico rechazó. No lo genera el léxico; lo agrega el
+     * sintáctico donde hubo un error léxico, para no reportar errores en cascada.
+     */
+    ERROR_LEXICO(900),
+
     /** Marca de fin de archivo. No la genera el léxico; la agrega el sintáctico. */
     FIN(0);
 
@@ -95,6 +102,7 @@ public enum TipoToken {
             case 5 -> "Operador";
             case 6 -> "Delimitador";
             case 7 -> "Comentario";
+            case 9 -> "Error léxico";
             default -> "Fin de archivo";
         };
     }

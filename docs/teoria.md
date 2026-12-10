@@ -118,10 +118,10 @@ flowchart TD
 |---|---|---|---|
 | Léxico | caracteres → tokens | `lexico/AnalizadorLexico.java`, `generador/*` | Tokens |
 | Sintáctico | tokens → AST | `sintactico/AnalizadorSintactico.java`, `ast/*` | Árbol sintáctico |
-| Semántico | AST → AST verificado | `semantico/*` | Tabla de símbolos |
+| ~~Semántico~~ | retirado: el código está en `demo/muerto/semantico/` y ya no se compila | | |
 | Errores | todas | `errores/ErrorCompilacion.java` | Errores, y subrayado en el editor |
 
-Las tres fases se ejecutan juntas con el botón **▶ Compilar** (F5), y cada una llena su pestaña. El semántico solo corre si no hubo errores léxicos ni sintácticos.
+Las dos fases (léxico y sintáctico) se ejecutan juntas con el botón **▶ Compilar** (F5), y cada una llena su pestaña. El analizador semántico se retiró del proyecto.
 
 ---
 
@@ -482,13 +482,13 @@ flowchart LR
     q2 -->|"[^\n]"| q2
 ```
 
-**El analizador léxico completo.** Las 56 reglas de la especificación (tokens, palabras reservadas, operadores y reglas de error) se combinan en un solo AFND con un estado inicial nuevo, que tiene una transición ε hacia el AFND de cada regla:
+**El analizador léxico completo.** Las 58 reglas de la especificación (tokens, palabras reservadas, operadores y reglas de error) se combinan en un solo AFND con un estado inicial nuevo, que tiene una transición ε hacia el AFND de cada regla:
 
 | Etapa | Estados |
 |---|---|
-| AFND (Thompson) | 701 |
-| AFD (subconjuntos) | 220 |
-| AFD mínimo | **180** (con 4528 transiciones) |
+| AFND (Thompson) | 737 |
+| AFD (subconjuntos) | 231 |
+| AFD mínimo | **183** (con 5220 transiciones) |
 | Alfabeto | 58 clases de caracteres |
 
 Cuando un estado final reconoce varias reglas, gana la que aparece primero (por eso las palabras reservadas van antes que ID). Al recorrer el texto se aplica la **regla del lexema más largo**: se avanza mientras haya transición y se regresa al último estado final por el que se pasó.
@@ -530,7 +530,7 @@ Están documentados en la [especificación](especificacion.md#errores-léxicos):
 Ver [generador_lexico.md](generador_lexico.md): el generador propio del proyecto (ER → AFND → AFD → AFD mínimo → analizador por tabla) y un ejemplo con JFlex.
 
 ### 4.6 Caso de estudio
-`ejemplos/errores_lexicos.ritmo` produce 7 errores léxicos y ninguno sintáctico en cascada.
+`ejemplos/errores_lexicos.ritmo` produce 7 errores léxicos y ninguno sintáctico. `ejemplos/errores_lexicos_mal_formados.ritmo` produce 12, todos de lexemas mal formados (`140bpm`, `12abc`, `1#b`, `C9`...) que antes se partían en tokens válidos y el error salía como sintáctico; ahora son léxicos y, gracias al marcador `ERROR_LEXICO` que el sintáctico pone en su lugar, tampoco provocan errores sintácticos en cascada.
 
 ---
 

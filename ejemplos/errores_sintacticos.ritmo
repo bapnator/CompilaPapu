@@ -1,15 +1,18 @@
+// ===== Errores sintácticos básicos =====
+// Todos los tokens son válidos (no hay errores léxicos), pero están en un orden
+// que la gramática no acepta. Cada "<--" marca un error sintáctico.
 titulo = "Prueba con errores sintácticos"
-tempo 120
+tempo 120                    // <-- falta '=' después de 'tempo'
 compas = 4/4
-escala = do
+escala = do                  // <-- falta el modo de la escala (mayor o menor)
 
-entero x = (3 + 4
-voz melodia cuadrada {
+entero x = (3 + 4            // <-- falta ')' para cerrar el paréntesis
+voz melodia cuadrada {       // <-- sobra 'voz': después de un nombre va '=' o un instrumento
     1:4 2:4 3:4 4:4 |
 }
 
 melodia piano {
-    1:4 2:4 :4 3:4 |
-    [1, 0, 5]:2 |
+    1:4 2:4 :4 3:4 |         // <-- duración ':4' sin nota
+    [1, 0, 5]:2 |            // <-- un acorde no puede tener silencios
 }
-5:4
+5:4                          // <-- nota fuera de una pista

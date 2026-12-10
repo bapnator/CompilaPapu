@@ -59,7 +59,9 @@ public final class AnalizadorGenerado {
             } else {
                 String lexema = fuente.substring(pos, pos + largo);
                 Regla r = reglas.get(regla);
-                if (r.esError()) errores.add(new ErrorCompilacion(FASE, linea, columna, r.error().apply(lexema)));
+                // regla de error, o regla de token cuya verificación del valor falla
+                String mensaje = r.error() == null ? null : r.error().apply(lexema);
+                if (mensaje != null) errores.add(new ErrorCompilacion(FASE, linea, columna, mensaje));
                 else if (r.tipo() != null) tokens.add(new Token(r.tipo(), lexema, linea, columna));
             }
 

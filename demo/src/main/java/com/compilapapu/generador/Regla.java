@@ -11,9 +11,11 @@ import java.util.function.UnaryOperator;
  * @param nombre      nombre para mostrar (normalmente el token)
  * @param er          expresión regular
  * @param tipo        token que produce; null si la regla descarta el texto o es de error
- * @param error       si no es null, la regla reconoce un error léxico y esto arma el mensaje a partir del lexema
+ * @param error       en una regla de error, arma el mensaje a partir del lexema. En una regla de token
+ *                    puede ser una verificación del valor: devuelve null si el lexema está bien, o el
+ *                    mensaje de error (ej. un ENTERO que no cabe en un int)
  * @param noSeguidoDe si no es null, la regla solo aplica cuando el siguiente carácter NO está en este conjunto
- *                    (contexto posterior; equivale a la regla 7 de desempate del documento)
+ *                    (contexto posterior, como r/s en JFlex; la especificación de .ritmo ya no lo usa)
  */
 public record Regla(String nombre, String er, TipoToken tipo, UnaryOperator<String> error,
                     ConjuntoCaracteres noSeguidoDe) {
@@ -38,12 +40,17 @@ public record Regla(String nombre, String er, TipoToken tipo, UnaryOperator<Stri
         return new Regla(nombre, er, null, null, null);
     }
 
+    /** Copia de una regla de token que además verifica el valor del lexema (null = correcto). */
+    public Regla verificando(UnaryOperator<String> verificacion) {
+        return new Regla(nombre, er, tipo, verificacion, noSeguidoDe);
+    }
+
     /** Copia de la regla con contexto posterior: no aplica si el siguiente carácter está en {@code clase}. */
     public Regla noSeguidaDe(String clase) {
         return new Regla(nombre, er, tipo, error, ParserER.clase(clase));
     }
 
-    public boolean esError() { return error != null; }
+    public boolean esError() { return error != null && tipo == null; }
 
     /** ¿Puede aceptarse este lexema si el carácter siguiente es {@code siguiente} (-1 = fin del texto)? */
     public boolean aceptaContexto(int siguiente) {
@@ -54,6 +61,6 @@ public record Regla(String nombre, String er, TipoToken tipo, UnaryOperator<Stri
     public String accion() {
         if (esError()) return "error léxico";
         if (tipo == null) return "se descarta";
-        return "token " + tipo.name();
+        return error != null ? "token " + tipo.name() + " (verifica el valor)" : "token " + tipo.name();
     }
 }
