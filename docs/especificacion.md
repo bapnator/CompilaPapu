@@ -92,6 +92,21 @@ bajo_1 triangular {
 
 **Duraciones:** `:1` redonda, `:2` blanca, `:4` negra, `:8` corchea, `:16` semicorchea. El punto (`:4.`) suma la mitad.
 
+### Códigos de token
+
+Cada tipo de token tiene un **código numérico** (`TipoToken.codigo()`) que la pestaña **Tokens** del IDE muestra junto con su categoría. La centena indica la categoría y las unidades el token dentro de ella, así que el código basta para saber de qué clase es un token (`codigo / 100`). `FIN` tiene el código 0.
+
+| Categoría | Códigos | Tokens |
+|---|---|---|
+| Palabra reservada | 101–112 | 101 `KW_TITULO`, 102 `KW_TEMPO`, 103 `KW_COMPAS`, 104 `KW_ESCALA`, 105 `KW_REPETIR`, 106 `KW_TRANSPONER`, 107 `KW_SI`, 108 `KW_SINO`, 109 `TIPO_DATO`, 110 `INSTRUMENTO`, 111 `TONICA`, 112 `MODO` |
+| Elemento musical | 201–205 | 201 `NOTA`, 202 `SILENCIO`, 203 `DURACION`, 204 `CIFRA_COMPAS`, 205 `DINAMICA` |
+| Literal | 301–304 | 301 `ENTERO`, 302 `REPETICION`, 303 `CADENA`, 304 `BOOLEANO` |
+| Identificador | 401 | 401 `ID` |
+| Operador | 501–515 | 501 `OP_ASIG`, 502 `OP_SUMA`, 503 `OP_RESTA`, 504 `OP_MULT`, 505 `OP_DIV`, 506 `OP_IGUAL`, 507 `OP_DIFERENTE`, 508 `OP_MENOR`, 509 `OP_MAYOR`, 510 `OP_MENOR_IGUAL`, 511 `OP_MAYOR_IGUAL`, 512 `OP_Y`, 513 `OP_O`, 514 `OP_NO`, 515 `LIGADURA` |
+| Delimitador | 601–608 | 601 `BARRA_COMPAS`, 602 `LLAVE_IZQ`, 603 `LLAVE_DER`, 604 `CORCHETE_IZQ`, 605 `CORCHETE_DER`, 606 `PAR_IZQ`, 607 `PAR_DER`, 608 `COMA` |
+| Comentario | 701 | 701 `COMENTARIO` |
+| Fin de archivo | 0 | 0 `FIN` |
+
 ---
 
 ## 3. Expresiones regulares

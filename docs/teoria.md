@@ -509,7 +509,15 @@ Cuando un estado final reconoce varias reglas, gana la que aparece primero (por 
 La tabla completa de tokens está en la [sección 2 de la especificación](especificacion.md#2-tabla-de-tokens).
 
 ### 4.3 Tabla de tokens
-La pestaña **Tokens** del IDE (F5) muestra, para cada token encontrado: número, lexema, tipo de token, línea y columna.
+La pestaña **Tokens** del IDE (F5) muestra, para cada token encontrado: número, lexema, tipo de token, **código numérico**, categoría, línea y columna. Los códigos se agrupan por centenas según la categoría (100 palabras reservadas, 200 elementos musicales, 300 literales, 400 identificadores, 500 operadores, 600 delimitadores, 700 comentarios y 0 para el fin de archivo); la lista completa está en la [especificación](especificacion.md#códigos-de-token).
+
+| Lexema | Token | Código | Categoría |
+|---|---|---|---|
+| `tempo` | KW_TEMPO | 102 | Palabra reservada |
+| `=` | OP_ASIG | 501 | Operador |
+| `120` | ENTERO | 301 | Literal |
+| `5^` | NOTA | 201 | Elemento musical |
+| `{` | LLAVE_IZQ | 602 | Delimitador |
 
 ### 4.4 Errores léxicos
 Están documentados en la [especificación](especificacion.md#errores-léxicos): carácter no reconocido, cadena sin cerrar, grado fuera de escala, silencio con alteración, duración no válida y cifra de compás no válida. En el generador son **reglas de error**: ER que reconocen el lexema mal formado completo (por ejemplo `:([0-9]+\.?)?` para `:3`). Así el error se reporta una sola vez y el análisis continúa después del lexema.
@@ -702,7 +710,9 @@ flowchart TD
     U --> PRI[primario] --> ENT(["ENTERO (120)"])
 ```
 
-El IDE (pestaña **Árbol sintáctico**, F6) muestra el **árbol sintáctico abstracto (AST)**, que es la versión compacta de este árbol: solo conserva lo que importa (`sentencia tempo → entero 120`) y omite los no terminales intermedios y las ε.
+El IDE muestra los dos árboles:
+- **Herramientas → Analizar con la tabla LL(1)** (F11), pestaña *Árbol de derivación*: el **árbol de derivación completo** de este tipo para el programa abierto, con todos los no terminales, las hojas ε, el número de la producción que se aplicó en cada nodo y, en cada hoja, el lexema con su línea y columna. La pestaña *Derivación por la izquierda* lista las formas sentenciales paso a paso, igual que la tabla de arriba.
+- Pestaña **Árbol sintáctico** (F6): el **árbol sintáctico abstracto (AST)**, que es la versión compacta: solo conserva lo que importa (`sentencia tempo → entero 120`) y omite los no terminales intermedios y las ε.
 
 ### 5.4 Forma normal de Chomsky
 
@@ -1006,6 +1016,12 @@ La matriz completa (42 filas × 47 columnas) está en el IDE (F10). Aquí va en 
 | FIN $ | FIN $ | coincide, avanzar |
 | $ | $ | **aceptar** |
 
+**Analizador predictivo por tabla en el IDE.** `gramatica/AnalizadorPredictivo.java` hace exactamente este algoritmo con una pila explícita y la matriz que calcula `AnalisisLL1`: si el tope es un terminal, lo compara con la entrada; si es un no terminal X, consulta M[X, a] y reemplaza X por el lado derecho de la producción. La ventana **Herramientas → Analizar con la tabla LL(1)** (F11) muestra la traza completa *pila | entrada | acción* del archivo abierto (23 pasos para `tempo = 120`, iguales a la tabla de arriba), el árbol de derivación y la derivación por la izquierda.
+
+Si M[X, a] está vacía, se recupera en **modo pánico con FOLLOW como conjunto de sincronización**: si a ∈ FOLLOW(X) se saca X de la pila (se supone que X derivaba algo vacío); si no, se descarta el token a. Si el terminal del tope no coincide, se saca de la pila como "faltante". Los pasos de error se marcan en rojo en la traza.
+
+El compilador sigue usando el analizador **descendente recursivo** (F6), porque da mensajes más claros (*"falta '}'"* en lugar de *"M[elementos, ID] está vacía"*). La ventana F11 compara ambos: en los ejemplos del proyecto, y en 20 000 programas con tokens borrados, duplicados o cambiados al azar, aceptan y rechazan los mismos programas. Solo difirieron 8 casos, en los que el recursivo además verifica algo que la gramática no expresa: que una nota se use solo dentro de una frase o una pista.
+
 **Única excepción en el código.** Cuando dentro de una pista aparece `nombre INSTRUMENTO` o `nombre =`, el analizador mira un token más (`pareceSentenciaGlobal`) para avisar *"falta '}'"* en vez de dar un error confuso. Esto solo se usa para mejorar el mensaje de error, no para elegir la producción, así que el análisis sigue siendo LL(1).
 
 ### 5.9 Manejo de errores
@@ -1154,15 +1170,15 @@ La máquina debe ser **determinista**: el simulador marca un error si hay dos tr
 | 3.3 ER → AFND | `generador/AFND` (Thompson), §3.3, IDE F9 pestaña 2 |
 | 3.4 Minimización | `generador/AFD.minimizar`, §3.4, IDE F9 pestaña 4 |
 | 3.5 Aplicaciones | §3.5, AFD de todos los tokens |
-| 4.1–4.4 Análisis léxico, tabla de tokens, errores | `lexico/*`, pestañas Tokens y Errores del IDE |
+| 4.1–4.4 Análisis léxico, tabla de tokens, errores | `lexico/*`, pestañas Tokens (con códigos de token) y Errores del IDE |
 | 4.5 Generadores léxicos | `generador/*`, [generador_lexico.md](generador_lexico.md) |
 | 5.1–5.2 Gramáticas, GLC | §5.1–5.2, `gramatica/GramaticaRitmo` |
-| 5.3 Árboles de derivación | §5.3; el IDE muestra el AST |
+| 5.3 Árboles de derivación | §5.3; IDE F11 (árbol de derivación completo y derivación por la izquierda) y F6 (AST) |
 | 5.4 Forma normal de Chomsky | §5.4 |
 | 5.5 Diagramas de sintaxis | §5.5 |
 | 5.6 Ambigüedad | §5.6 |
 | 5.7 Tipos de analizadores | §5.7 |
-| 5.8 FIRST, FOLLOW, matriz predictiva | `gramatica/AnalisisLL1`, §5.8, IDE F10 |
+| 5.8 FIRST, FOLLOW, matriz predictiva | `gramatica/AnalisisLL1`, `gramatica/AnalizadorPredictivo`, §5.8, IDE F10 (matriz) y F11 (traza pila/entrada/acción) |
 | 5.9 Manejo de errores | `sintactico/AnalizadorSintactico`, §5.9 |
 | 5.10 Generadores sintácticos | §5.10 |
 | 6.1 Definición formal de una MT | `turing/MaquinaTuring`, §6.1, IDE F8 |

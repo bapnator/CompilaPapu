@@ -141,6 +141,11 @@ public class VentanaPrincipal extends JFrame {
                 () -> new VentanaAutomatas(this).setVisible(true)));
         herramientas.add(item("Gramática LL(1): FIRST, FOLLOW y matriz predictiva...", "F10",
                 () -> new VentanaGramatica(this).setVisible(true)));
+        herramientas.add(item("Analizar con la tabla LL(1): traza y árbol de derivación...", "F11",
+                () -> new VentanaDerivacion(this, () -> {
+                    PestanaEditor ed = editorActual();
+                    return ed == null ? "" : ed.getTexto();
+                }).setVisible(true)));
         herramientas.addSeparator();
         herramientas.add(item("Simulador de Máquinas de Turing...", "F8", () -> new VentanaTuring(this, () -> {
             PestanaEditor ed = editorActual();
@@ -463,7 +468,7 @@ public class VentanaPrincipal extends JFrame {
             listaLexicos = lexico.getErrores();
         }
         for (Token t : tokens) {
-            salida.agregarToken(t.lexema(), t.tipo().name(), t.linea(), t.columna());
+            salida.agregarToken(t);
         }
         int erroresLexicos = reportar(listaLexicos, todos);
         salida.log("Léxico:     " + tokens.size() + " tokens, " + erroresLexicos + " error(es).");

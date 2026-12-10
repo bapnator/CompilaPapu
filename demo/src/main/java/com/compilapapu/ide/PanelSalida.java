@@ -2,6 +2,7 @@ package com.compilapapu.ide;
 
 import com.compilapapu.ast.Nodo;
 import com.compilapapu.errores.ErrorCompilacion;
+import com.compilapapu.lexico.Token;
 import com.compilapapu.semantico.Simbolo;
 
 import javax.swing.JScrollPane;
@@ -32,7 +33,7 @@ public class PanelSalida extends JTabbedPane {
     private static final Color COLOR_ADVERTENCIA = new Color(0xB26A00);
 
     private final DefaultTableModel modeloTokens =
-            modeloNoEditable("#", "Lexema", "Token", "Línea", "Columna");
+            modeloNoEditable("#", "Lexema", "Token", "Código", "Categoría", "Línea", "Columna");
     private final DefaultTableModel modeloSimbolos =
             modeloNoEditable("Nombre", "Categoría", "Tipo", "Ámbito", "Línea", "Valor / detalle", "Usado");
     private final DefaultTableModel modeloErrores =
@@ -63,7 +64,8 @@ public class PanelSalida extends JTabbedPane {
         JTable tablaTokens = new JTable(modeloTokens);
         anchoMaximo(tablaTokens, 0, 50);
         anchoMaximo(tablaTokens, 3, 70);
-        anchoMaximo(tablaTokens, 4, 70);
+        anchoMaximo(tablaTokens, 5, 70);
+        anchoMaximo(tablaTokens, 6, 70);
 
         JTable tablaSimbolos = new JTable(modeloSimbolos);
         anchoMaximo(tablaSimbolos, 4, 60);
@@ -151,8 +153,9 @@ public class PanelSalida extends JTabbedPane {
         actualizarTituloErrores();
     }
 
-    public void agregarToken(String lexema, String token, int linea, int columna) {
-        modeloTokens.addRow(new Object[]{modeloTokens.getRowCount() + 1, lexema, token, linea, columna});
+    public void agregarToken(Token t) {
+        modeloTokens.addRow(new Object[]{modeloTokens.getRowCount() + 1, t.lexema(), t.tipo().name(),
+                t.tipo().codigo(), t.tipo().categoria(), t.linea(), t.columna()});
     }
 
     public void agregarError(ErrorCompilacion e) {
