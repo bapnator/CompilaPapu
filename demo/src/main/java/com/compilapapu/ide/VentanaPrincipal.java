@@ -32,6 +32,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -50,6 +51,8 @@ public class VentanaPrincipal extends JFrame {
     private final ExploradorArchivos explorador;
     private final JLabel barraEstado = new JLabel(" ");
     private int contadorSinTitulo = 1;
+    private boolean saliendo;
+    private JSplitPane editorYSalida;
 
     public VentanaPrincipal() {
         super(TITULO);
@@ -58,6 +61,10 @@ public class VentanaPrincipal extends JFrame {
         setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent e) { salir(); }
+            @Override public void windowOpened(WindowEvent e) {
+                editorYSalida.setDividerLocation(0.68);   // el editor ocupa ~2/3 de la altura
+                enfocarEditor();
+            }
         });
 
         explorador = new ExploradorArchivos(carpetaInicial(), new ExploradorArchivos.Oyente() {
@@ -78,6 +85,9 @@ public class VentanaPrincipal extends JFrame {
         add(crearBarraEstado(), BorderLayout.SOUTH);
 
         salida.log("Bienvenido a " + TITULO + ". Carpeta de trabajo: " + explorador.getRaiz().getAbsolutePath());
+
+        // Al arrancar se abre una pestaña en blanco para poder escribir de inmediato.
+        nuevo();
     }
 
     // ------------------------------------------------------------------ construcción de la interfaz
@@ -143,7 +153,7 @@ public class VentanaPrincipal extends JFrame {
     }
 
     private JSplitPane crearAreaPrincipal() {
-        JSplitPane editorYSalida = new JSplitPane(JSplitPane.VERTICAL_SPLIT, pestanas, salida);
+        editorYSalida = new JSplitPane(JSplitPane.VERTICAL_SPLIT, pestanas, salida);
         editorYSalida.setResizeWeight(0.72);
 
         JSplitPane principal = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, explorador, editorYSalida);
@@ -173,6 +183,24 @@ public class VentanaPrincipal extends JFrame {
     }
 
     // ------------------------------------------------------------------ pestañas
+
+    /** Pone el cursor en el editor de la pestaña actual. */
+    private void enfocarEditor() {
+        PestanaEditor ed = editorActual();
+        if (ed != null) javax.swing.SwingUtilities.invokeLater(() -> ed.getArea().requestFocusInWindow());
+    }
+
+    /** Si ya no queda ninguna pestaña, abre una en blanco para que siempre se pueda escribir. */
+    private void asegurarPestana() {
+        if (!saliendo && pestanas.getTabCount() == 0) nuevo();
+    }
+
+    /** La única pestaña abierta si está en blanco y sin tocar (como la que se crea al iniciar); si no, null. */
+    private PestanaEditor pestanaVaciaSinUsar() {
+        if (pestanas.getTabCount() != 1) return null;
+        PestanaEditor ed = (PestanaEditor) pestanas.getComponentAt(0);
+        return ed.getArchivo() == null && !ed.isModificado() && ed.getTexto().isEmpty() ? ed : null;
+    }
 
     private PestanaEditor editorActual() {
         return (PestanaEditor) pestanas.getSelectedComponent();
@@ -236,9 +264,11 @@ public class VentanaPrincipal extends JFrame {
         }
         try {
             String contenido = Files.readString(archivo.toPath(), StandardCharsets.UTF_8);
+            PestanaEditor vacia = pestanaVaciaSinUsar();
             PestanaEditor[] ref = new PestanaEditor[1];
             ref[0] = new PestanaEditor(archivo, archivo.getName(), contenido, () -> refrescarTitulo(ref[0]));
             agregarPestana(ref[0]);
+            if (vacia != null) pestanas.remove(vacia);   // se reemplaza la pestaña en blanco del inicio
             salida.log("Abierto: " + archivo.getAbsolutePath());
         } catch (IOException e) {
             error("No se pudo abrir el archivo:\n" + e.getMessage());
@@ -318,12 +348,17 @@ public class VentanaPrincipal extends JFrame {
             if (r == JOptionPane.YES_OPTION && !guardar(editor)) return false;
         }
         pestanas.remove(editor);
+        asegurarPestana();
         return true;
     }
 
     private void salir() {
+        saliendo = true;
         while (pestanas.getTabCount() > 0) {
-            if (!cerrar((PestanaEditor) pestanas.getComponentAt(0))) return;
+            if (!cerrar((PestanaEditor) pestanas.getComponentAt(0))) {
+                saliendo = false;   // el usuario canceló
+                return;
+            }
         }
         dispose();
         System.exit(0);
@@ -350,6 +385,7 @@ public class VentanaPrincipal extends JFrame {
                 pestanas.remove(ed);
             }
         }
+        asegurarPestana();
     }
 
     private JFileChooser crearSelector() {
@@ -389,48 +425,51 @@ public class VentanaPrincipal extends JFrame {
         if (ed == null) return;
         salida.limpiar();
         salida.log("== Compilando " + ed.getTitulo().replace("*", "") + " ==");
+        List<ErrorCompilacion> todos = new ArrayList<>();   // para subrayarlos en el editor
 
         // ---- Fase 1: análisis léxico
         AnalizadorLexico lexico = new AnalizadorLexico(ed.getTexto()).analizar();
-        for (Token t : lexico.getTokens()) {
+        List<Token> tokens = lexico.getTokens();
+        for (Token t : tokens) {
             salida.agregarToken(t.lexema(), t.tipo().name(), t.linea(), t.columna());
         }
-        int erroresLexicos = reportar(lexico.getErrores());
-        salida.log("Léxico:     " + lexico.getTokens().size() + " tokens, " + erroresLexicos + " error(es).");
+        int erroresLexicos = reportar(lexico.getErrores(), todos);
+        salida.log("Léxico:     " + tokens.size() + " tokens, " + erroresLexicos + " error(es).");
         if (hastaFase == 1) {
-            terminar(erroresLexicos, 0, salida::mostrarTokens);
+            terminar(ed, todos, tokens, erroresLexicos, 0, salida::mostrarTokens);
             return;
         }
 
         // ---- Fase 2: análisis sintáctico
-        AnalizadorSintactico sintactico = new AnalizadorSintactico(lexico.getTokens());
+        AnalizadorSintactico sintactico = new AnalizadorSintactico(tokens);
         Programa programa = sintactico.analizar();
         salida.mostrarArbol(programa);
-        int erroresSintacticos = reportar(sintactico.getErrores());
+        int erroresSintacticos = reportar(sintactico.getErrores(), todos);
         salida.log("Sintáctico: " + programa.sentencias().size() + " sentencias, " + erroresSintacticos + " error(es).");
         if (hastaFase == 2) {
-            terminar(erroresLexicos + erroresSintacticos, 0, salida::mostrarArbol);
+            terminar(ed, todos, tokens, erroresLexicos + erroresSintacticos, 0, salida::mostrarArbol);
             return;
         }
         if (erroresLexicos + erroresSintacticos > 0) {
             salida.log("Semántico:  no se ejecutó; primero corrige los errores léxicos y sintácticos.");
-            terminar(erroresLexicos + erroresSintacticos, 0, salida::mostrarErrores);
+            terminar(ed, todos, tokens, erroresLexicos + erroresSintacticos, 0, salida::mostrarErrores);
             return;
         }
 
         // ---- Fase 3: análisis semántico
         AnalizadorSemantico semantico = new AnalizadorSemantico().analizar(programa);
         for (Simbolo s : semantico.getTabla().getHistorial()) salida.agregarSimbolo(s);
-        int erroresSemanticos = reportar(semantico.getErrores());
+        int erroresSemanticos = reportar(semantico.getErrores(), todos);
         int advertencias = (int) semantico.getErrores().stream().filter(ErrorCompilacion::advertencia).count();
         salida.log("Semántico:  " + erroresSemanticos + " error(es), " + advertencias + " advertencia(s).");
-        terminar(erroresSemanticos, advertencias, salida::mostrarSimbolos);
+        terminar(ed, todos, tokens, erroresSemanticos, advertencias, salida::mostrarSimbolos);
     }
 
     /** Muestra los errores en la tabla y la consola. Devuelve cuántos son errores (sin contar advertencias). */
-    private int reportar(List<ErrorCompilacion> lista) {
+    private int reportar(List<ErrorCompilacion> lista, List<ErrorCompilacion> todos) {
         int errores = 0;
         for (ErrorCompilacion e : lista) {
+            todos.add(e);
             salida.agregarError(e);
             salida.log("  " + e);
             if (!e.advertencia()) errores++;
@@ -438,7 +477,9 @@ public class VentanaPrincipal extends JFrame {
         return errores;
     }
 
-    private void terminar(int errores, int advertencias, Runnable mostrarSiTodoBien) {
+    private void terminar(PestanaEditor ed, List<ErrorCompilacion> todos, List<Token> tokens,
+                          int errores, int advertencias, Runnable mostrarSiTodoBien) {
+        ed.marcarErrores(todos, tokens);   // subrayado rojo/amarillo en el editor
         if (errores > 0) {
             salida.log("Resultado: con errores.");
             salida.mostrarErrores();

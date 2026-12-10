@@ -8,10 +8,12 @@ import javax.swing.event.DocumentListener;
 import javax.swing.text.BadLocationException;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Insets;
 import java.awt.Rectangle;
+import java.util.function.IntFunction;
 
 /**
  * Columna con los números de línea que se coloca a la izquierda del editor
@@ -25,6 +27,8 @@ public class NumerosLinea extends JComponent implements DocumentListener {
     private static final Color BORDE = new Color(0xDDDDDD);
 
     private final JTextArea area;
+    /** Color especial para una línea (índice desde 0), o null. Se usa para marcar líneas con errores. */
+    private IntFunction<Color> colorDeLinea = i -> null;
 
     public NumerosLinea(JTextArea area) {
         this.area = area;
@@ -33,11 +37,16 @@ public class NumerosLinea extends JComponent implements DocumentListener {
         area.addCaretListener(e -> repaint());
     }
 
+    public void setColorDeLinea(IntFunction<Color> colorDeLinea) {
+        this.colorDeLinea = colorDeLinea;
+        repaint();
+    }
+
     @Override
     public Dimension getPreferredSize() {
         int digitos = Math.max(3, String.valueOf(area.getLineCount()).length());
         FontMetrics fm = getFontMetrics(getFont());
-        return new Dimension(fm.charWidth('0') * digitos + 16, area.getPreferredSize().height);
+        return new Dimension(fm.charWidth('0') * digitos + 24, area.getPreferredSize().height);
     }
 
     @Override
@@ -61,8 +70,19 @@ public class NumerosLinea extends JComponent implements DocumentListener {
             String numero = String.valueOf(i + 1);
             int x = getWidth() - 8 - fm.stringWidth(numero);
             int y = in.top + i * alto + fm.getAscent();
-            g.setColor(i == lineaCursor ? TEXTO_ACTUAL : TEXTO);
-            g.drawString(numero, x, y);
+            Color especial = colorDeLinea.apply(i);
+            if (especial != null) {
+                // punto y número en color para señalar la línea con error
+                g.setColor(especial);
+                int d = Math.max(6, fm.getAscent() / 2);
+                g.fillOval(3, y - fm.getAscent() / 2 - d / 2 + 1, d, d);
+                g.setFont(area.getFont().deriveFont(Font.BOLD));
+                g.drawString(numero, x, y);
+                g.setFont(area.getFont());
+            } else {
+                g.setColor(i == lineaCursor ? TEXTO_ACTUAL : TEXTO);
+                g.drawString(numero, x, y);
+            }
         }
     }
 

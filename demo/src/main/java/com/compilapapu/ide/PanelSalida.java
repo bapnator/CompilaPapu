@@ -74,14 +74,20 @@ public class PanelSalida extends JTabbedPane {
         anchoMaximo(tablaErrores, 1, 90);
         anchoMaximo(tablaErrores, 2, 60);
         anchoMaximo(tablaErrores, 3, 70);
-        tablaErrores.getColumnModel().getColumn(0).setCellRenderer(new DefaultTableCellRenderer() {
+        // Toda la fila en rojo (error) o amarillo oscuro (advertencia).
+        DefaultTableCellRenderer pintarFila = new DefaultTableCellRenderer() {
             @Override
             public Component getTableCellRendererComponent(JTable t, Object valor, boolean sel, boolean foco, int f, int c) {
                 super.getTableCellRendererComponent(t, valor, sel, foco, f, c);
-                if (!sel) setForeground("Error".equals(valor) ? COLOR_ERROR : COLOR_ADVERTENCIA);
+                if (!sel) setForeground("Error".equals(t.getValueAt(f, 0)) ? COLOR_ERROR : COLOR_ADVERTENCIA);
+                setFont(getFont().deriveFont(c == 0 ? Font.BOLD : Font.PLAIN));
                 return this;
             }
-        });
+        };
+        for (int i = 0; i < tablaErrores.getColumnCount(); i++) {
+            tablaErrores.getColumnModel().getColumn(i).setCellRenderer(pintarFila);
+        }
+        tablaErrores.setToolTipText("Doble clic para ir al error");
         tablaErrores.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
