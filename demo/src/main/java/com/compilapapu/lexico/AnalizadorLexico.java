@@ -154,7 +154,7 @@ public class AnalizadorLexico {
 
     /**
      * Estado de dígitos. Desde aquí se puede llegar a:
-     * CIFRA_COMPAS → [1-9][0-9]* / (1|2|4|8|16)     (sin espacios alrededor de '/')
+     * CIFRA_COMPAS → [1-9][0-9]* / (1|2|4|8|16)     (dígitos pegados a ambos lados de '/')
      * NOTA         → [1-7](#|b)?(\^+|_+)?
      * SILENCIO     → 0
      * ENTERO       → [89] | [0-9][0-9]+
@@ -162,8 +162,9 @@ public class AnalizadorLexico {
     private void leerNumero() {
         String numero = leerDigitos();
 
-        // Cifra de compás: dígitos pegados a '/' (que no sea inicio de comentario)
-        if (actual() == '/' && siguiente() != '/' && siguiente() != ' ') {
+        // Cifra de compás: dígitos, '/' y más dígitos, todo pegado (ej. 4/4).
+        // Si después de '/' no hay un dígito, la '/' es una división o un comentario.
+        if (actual() == '/' && esDigito(siguiente())) {
             avanzar(); // '/'
             String denominador = leerDigitos();
             if (numero.startsWith("0")) {
@@ -199,18 +200,24 @@ public class AnalizadorLexico {
 
     /**
      * Consume la parte (#|b)?(\^+|_+)? de una nota.
+     *
+     * Regla 7 de desempate: una nota que termina en 'b' o '_' no puede ir pegada a
+     * una letra o dígito ("7bajo" es la nota 7 y el ID bajo). Si pasa, se regresa un
+     * carácter a la vez hasta que la nota quede bien separada.
+     *
      * @return true si leyó al menos un modificador.
      */
     private boolean leerModificadoresNota() {
         int antes = pos;
-        if (actual() == '#' || (actual() == 'b' && !esLetraODigito(siguiente()))) {
-            // 'b' solo es bemol si no forma parte de una palabra (ej. "7b" vs "7 bajo")
-            avanzar();
-        }
+        if (actual() == '#' || actual() == 'b') avanzar();
         if (actual() == '^') {
             while (actual() == '^') avanzar();
-        } else if (actual() == '_' && !esLetraODigito(siguiente())) {
+        } else if (actual() == '_') {
             while (actual() == '_') avanzar();
+        }
+        while (pos > antes && esLetraODigito(actual())
+                && (fuente.charAt(pos - 1) == 'b' || fuente.charAt(pos - 1) == '_')) {
+            retroceder();
         }
         return pos > antes;
     }
@@ -317,6 +324,12 @@ public class AnalizadorLexico {
             columna++;
         }
         pos++;
+    }
+
+    /** Regresa un carácter (solo se usa dentro de una línea, nunca sobre un salto de línea). */
+    private void retroceder() {
+        pos--;
+        columna--;
     }
 
     private void marcarInicio() {

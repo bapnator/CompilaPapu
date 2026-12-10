@@ -16,14 +16,23 @@ import java.util.Set;
 import static com.compilapapu.lexico.TipoToken.*;
 
 /**
- * Analizador sintáctico descendente recursivo (gramática LL(1)).
+ * Analizador sintáctico descendente recursivo predictivo, LL(1).
  *
- * Cada regla de la gramática (ver docs/especificacion.md) es un método.
+ * Cada no terminal de la gramática (ver {@link com.compilapapu.gramatica.GramaticaRitmo}
+ * y docs/teoria.md) es un método, y la producción a usar se elige viendo
+ * UN solo token (el actual). La gramática está factorizada por la izquierda,
+ * así que no hay conflictos en la matriz predictiva.
  * Construye el árbol sintáctico (AST) a partir de la lista de tokens.
  *
- * Recuperación de errores en "modo pánico": al encontrar un error se
- * registra, se descartan tokens hasta el inicio de la siguiente sentencia o
- * elemento musical, y se sigue analizando.
+ * Manejo de errores:
+ *  - Modo pánico: se registra el error, se descartan tokens hasta el inicio de
+ *    la siguiente sentencia o elemento musical, y se sigue analizando.
+ *  - Si falta un token al final de una línea, el error se marca justo después del
+ *    token anterior (donde iba lo que falta), no en la línea siguiente.
+ *  - Si el error está justo donde el léxico ya reportó un error, no se repite
+ *    (el error sintáctico solo sería consecuencia del léxico).
+ *  - Única excepción a LL(1): {@link #pareceSentenciaGlobal()} mira un token más,
+ *    pero solo para dar un mejor mensaje cuando falta una '}', no para elegir producción.
  */
 public class AnalizadorSintactico {
 
@@ -44,9 +53,19 @@ public class AnalizadorSintactico {
 
     private final List<Token> tokens = new ArrayList<>();
     private final List<ErrorCompilacion> errores = new ArrayList<>();
+    private final List<ErrorCompilacion> erroresLexicos;
     private int pos = 0;
 
     public AnalizadorSintactico(List<Token> entrada) {
+        this(entrada, List.of());
+    }
+
+    /**
+     * @param erroresLexicos errores del análisis léxico, para no reportar errores
+     *                       sintácticos que solo son consecuencia de ellos
+     */
+    public AnalizadorSintactico(List<Token> entrada, List<ErrorCompilacion> erroresLexicos) {
+        this.erroresLexicos = erroresLexicos;
         // Los comentarios no participan en la gramática
         for (Token t : entrada) if (t.tipo() != COMENTARIO) tokens.add(t);
         Token ultimo = tokens.isEmpty() ? null : tokens.get(tokens.size() - 1);
@@ -113,7 +132,10 @@ public class AnalizadorSintactico {
                 avanzar();
                 esperar(OP_ASIG, "Se esperaba '=' después de 'escala'");
                 // "si" es palabra reservada (condicional) pero aquí funciona como la nota si
-                if (!es(TONICA) && !es(KW_SI)) error("Se esperaba la nota base de la escala (do, re, mi, fa, sol, la, si)");
+                if (!es(TONICA) && !es(KW_SI)) {
+                    errorFaltante("Se esperaba la nota base de la escala (do, re, mi, fa, sol, la, si), pero se encontró "
+                            + describir(actual()));
+                }
                 Token tonica = avanzar();
                 Token modo = esperar(MODO, "Se esperaba el modo de la escala: mayor o menor");
                 return new Sentencia.Escala(tonica.lexema(), modo.lexema(), t.linea(), t.columna());
@@ -156,7 +178,7 @@ public class AnalizadorSintactico {
     /** siGlobal → KW_SI expresion '{' sentencia* '}' ( KW_SINO ( siGlobal | '{' sentencia* '}' ) )? */
     private Sentencia siGlobal() {
         Token si = esperar(KW_SI, "Se esperaba 'si'");
-        Expresion condicion = expresion();
+        Expresion condicion = condicion(si);
         List<Sentencia> entonces = bloqueSentencias();
         List<Sentencia> sino = null;
         if (es(KW_SINO)) {
@@ -233,7 +255,13 @@ public class AnalizadorSintactico {
             case KW_REPETIR -> {
                 avanzar();
                 Expresion veces;
-                if (es(REPETICION)) {
+                if (es(LLAVE_IZQ)) {
+                    // "repetir { ... }": falta cuántas veces. El '{' se toma como el inicio del bloque
+                    // (no como una frase literal) para no producir errores en cascada.
+                    registrarEn(t, "Falta el número de repeticiones después de 'repetir' "
+                            + "(ej. repetir x2 { ... } o repetir vueltas { ... })");
+                    veces = new Expresion.Entero(1, t.linea(), t.columna());
+                } else if (es(REPETICION)) {
                     Token r = avanzar();
                     veces = new Expresion.Entero(aEntero(r, r.lexema().substring(1)), r.linea(), r.columna());
                 } else {
@@ -243,17 +271,23 @@ public class AnalizadorSintactico {
             }
             case KW_TRANSPONER -> {
                 avanzar();
-                Expresion semitonos = expresion();
+                Expresion semitonos;
+                if (es(LLAVE_IZQ)) {
+                    registrarEn(t, "Falta la cantidad de semitonos después de 'transponer' (ej. transponer 2 { ... })");
+                    semitonos = new Expresion.Entero(0, t.linea(), t.columna());
+                } else {
+                    semitonos = expresion();
+                }
                 return new ElementoMusical.Transponer(semitonos, bloqueMusical(), t.linea(), t.columna());
             }
             case KW_SI -> { return siMusical(); }
             case ID -> {
-                if (siguiente().tipo() == PAR_IZQ) {
-                    // subir(coro, 2) → se toca la frase que devuelve la función
-                    Expresion.Llamada llamada = (Expresion.Llamada) primario();
-                    return new ElementoMusical.TocarLlamada(llamada, t.linea(), t.columna());
-                }
+                // elemento → ID llamadaOpcional
                 avanzar();
+                if (es(PAR_IZQ)) {
+                    // subir(coro, 2) → se toca la frase que devuelve la función
+                    return new ElementoMusical.TocarLlamada(llamada(t), t.linea(), t.columna());
+                }
                 return new ElementoMusical.Referencia(t.lexema(), t.linea(), t.columna());
             }
             case DURACION -> {
@@ -267,7 +301,7 @@ public class AnalizadorSintactico {
 
     private ElementoMusical siMusical() {
         Token si = esperar(KW_SI, "Se esperaba 'si'");
-        Expresion condicion = expresion();
+        Expresion condicion = condicion(si);
         BloqueMusical entonces = bloqueMusical();
         BloqueMusical sino = null;
         if (es(KW_SINO)) {
@@ -419,17 +453,10 @@ public class AnalizadorSintactico {
                 return new Expresion.Logico(t.lexema().equals("verdadero"), t.linea(), t.columna());
             }
             case ID -> {
+                // primario → ID llamadaOpcional
                 avanzar();
                 if (!es(PAR_IZQ)) return new Expresion.Variable(t.lexema(), t.linea(), t.columna());
-                avanzar(); // '('
-                List<Expresion> args = new ArrayList<>();
-                if (!es(PAR_DER)) {
-                    do {
-                        args.add(expresion());
-                    } while (aceptar(COMA));
-                }
-                esperar(PAR_DER, "Falta ')' para cerrar la llamada a '" + t.lexema() + "'");
-                return new Expresion.Llamada(t.lexema(), args, t.linea(), t.columna());
+                return llamada(t);
             }
             case PAR_IZQ -> {
                 avanzar();
@@ -452,6 +479,31 @@ public class AnalizadorSintactico {
         }
     }
 
+    /**
+     * llamadaOpcional → '(' argumentosOpc ')'   (el ID ya se consumió y el token actual es '(')
+     * argumentos      → expresion ( ',' expresion )*
+     */
+    private Expresion.Llamada llamada(Token id) {
+        esperar(PAR_IZQ, "Se esperaba '('");
+        List<Expresion> args = new ArrayList<>();
+        if (!es(PAR_DER)) {
+            do {
+                args.add(expresion());
+            } while (aceptar(COMA));
+        }
+        esperar(PAR_DER, "Falta ')' para cerrar la llamada a '" + id.lexema() + "'");
+        return new Expresion.Llamada(id.lexema(), args, id.linea(), id.columna());
+    }
+
+    /** Condición de un 'si'. Si falta (aparece directo el '{'), se reporta y se supone verdadero. */
+    private Expresion condicion(Token si) {
+        if (es(LLAVE_IZQ)) {
+            registrarEn(si, "Falta la condición del 'si' (ej. si modoJefe { ... })");
+            return new Expresion.Logico(true, si.linea(), si.columna());
+        }
+        return expresion();
+    }
+
     // ================================================================== utilidades
 
     private Token actual() { return tokens.get(pos); }
@@ -472,9 +524,10 @@ public class AnalizadorSintactico {
         return true;
     }
 
+    /** Si el token actual es del tipo esperado lo consume; si no, es un error de "falta X". */
     private Token esperar(TipoToken tipo, String mensaje) {
         if (es(tipo)) return avanzar();
-        return error(mensaje + ", pero se encontró " + describir(actual()));
+        return errorFaltante(mensaje + ", pero se encontró " + describir(actual()));
     }
 
     /** Registra el error en la posición del token actual y salta al punto de recuperación. */
@@ -483,10 +536,56 @@ public class AnalizadorSintactico {
         throw new ErrorSintactico();
     }
 
+    /**
+     * Error de "falta algo". Si el token actual ya está en otra línea (o es el fin del archivo),
+     * lo que falta iba al final del token anterior: el error se marca ahí.
+     */
+    private <T> T errorFaltante(String mensaje) {
+        Token t = actual();
+        Token previo = pos > 0 ? tokens.get(pos - 1) : null;
+        if (previo != null && (t.tipo() == FIN || t.linea() > previo.linea())) {
+            agregar(new ErrorCompilacion(FASE, previo.linea(), previo.columna() + previo.lexema().length(), mensaje));
+        } else {
+            registrar(mensaje);
+        }
+        throw new ErrorSintactico();
+    }
+
     /** Registra el error en la posición del token actual sin interrumpir el análisis. */
     private void registrar(String mensaje) {
         Token t = actual();
-        errores.add(new ErrorCompilacion(FASE, t.linea(), t.columna(), mensaje));
+        agregar(new ErrorCompilacion(FASE, t.linea(), t.columna(), mensaje));
+    }
+
+    /** Registra el error en la posición de un token dado, sin interrumpir el análisis. */
+    private void registrarEn(Token t, String mensaje) {
+        agregar(new ErrorCompilacion(FASE, t.linea(), t.columna(), mensaje));
+    }
+
+    /** Agrega el error, salvo que sea consecuencia de un error léxico. */
+    private void agregar(ErrorCompilacion e) {
+        if (!causadoPorErrorLexico()) errores.add(e);
+    }
+
+    /**
+     * ¿Hay un error léxico entre el token anterior y el actual? Si lo hay, el léxico
+     * descartó algo justo ahí, y el error sintáctico actual es solo una consecuencia.
+     * Ej.: en "compas = 4/3" el léxico rechaza "4/3"; sin esto, el sintáctico diría
+     * además "se esperaba una cifra de compás" en la línea siguiente.
+     */
+    private boolean causadoPorErrorLexico() {
+        Token t = actual();
+        Token previo = pos > 0 ? tokens.get(pos - 1) : null;
+        for (ErrorCompilacion e : erroresLexicos) {
+            boolean despuesDelPrevio = previo == null || comparar(e.linea(), e.columna(), previo.linea(), previo.columna()) > 0;
+            boolean antesDelActual = t.tipo() == FIN || comparar(e.linea(), e.columna(), t.linea(), t.columna()) <= 0;
+            if (despuesDelPrevio && antesDelActual) return true;
+        }
+        return false;
+    }
+
+    private static int comparar(int l1, int c1, int l2, int c2) {
+        return l1 != l2 ? Integer.compare(l1, l2) : Integer.compare(c1, c2);
     }
 
     private int aEntero(Token t, String texto) {

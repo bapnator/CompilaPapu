@@ -2,6 +2,8 @@ package com.compilapapu.ide;
 
 import com.compilapapu.ast.Programa;
 import com.compilapapu.errores.ErrorCompilacion;
+import com.compilapapu.generador.AnalizadorGenerado;
+import com.compilapapu.generador.EspecificacionRitmo;
 import com.compilapapu.lexico.AnalizadorLexico;
 import com.compilapapu.lexico.Token;
 import com.compilapapu.semantico.AnalizadorSemantico;
@@ -10,6 +12,7 @@ import com.compilapapu.sintactico.AnalizadorSintactico;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -53,6 +56,8 @@ public class VentanaPrincipal extends JFrame {
     private int contadorSinTitulo = 1;
     private boolean saliendo;
     private JSplitPane editorYSalida;
+    private final JCheckBoxMenuItem usarGenerado =
+            new JCheckBoxMenuItem("Usar el analizador léxico generado (AFD mínimo)");
 
     public VentanaPrincipal() {
         super(TITULO);
@@ -126,6 +131,21 @@ public class VentanaPrincipal extends JFrame {
         compilar.add(item("Análisis léxico", "F5", this::analisisLexico));
         compilar.add(item("Análisis sintáctico", "F6", this::analisisSintactico));
         compilar.add(item("Análisis semántico", "F7", this::analisisSemantico));
+        compilar.addSeparator();
+        usarGenerado.setToolTipText("En lugar del analizador léxico escrito a mano, usa el que construye "
+                + "el generador a partir de las expresiones regulares (producen los mismos tokens)");
+        compilar.add(usarGenerado);
+
+        JMenu herramientas = new JMenu("Herramientas");
+        herramientas.add(item("Generador léxico y autómatas (AFND, AFD, AFD mínimo)...", "F9",
+                () -> new VentanaAutomatas(this).setVisible(true)));
+        herramientas.add(item("Gramática LL(1): FIRST, FOLLOW y matriz predictiva...", "F10",
+                () -> new VentanaGramatica(this).setVisible(true)));
+        herramientas.addSeparator();
+        herramientas.add(item("Simulador de Máquinas de Turing...", "F8", () -> new VentanaTuring(this, () -> {
+            PestanaEditor ed = editorActual();
+            return ed == null ? "" : ed.getTexto();
+        }).setVisible(true)));
 
         JMenu ayuda = new JMenu("Ayuda");
         ayuda.add(item("Acerca de", null, () -> JOptionPane.showMessageDialog(this,
@@ -135,6 +155,7 @@ public class VentanaPrincipal extends JFrame {
         barra.add(archivo);
         barra.add(editar);
         barra.add(compilar);
+        barra.add(herramientas);
         barra.add(ayuda);
         return barra;
     }
@@ -427,13 +448,24 @@ public class VentanaPrincipal extends JFrame {
         salida.log("== Compilando " + ed.getTitulo().replace("*", "") + " ==");
         List<ErrorCompilacion> todos = new ArrayList<>();   // para subrayarlos en el editor
 
-        // ---- Fase 1: análisis léxico
-        AnalizadorLexico lexico = new AnalizadorLexico(ed.getTexto()).analizar();
-        List<Token> tokens = lexico.getTokens();
+        // ---- Fase 1: análisis léxico (escrito a mano o generado desde las expresiones regulares)
+        List<Token> tokens;
+        List<ErrorCompilacion> listaLexicos;
+        if (usarGenerado.isSelected()) {
+            AnalizadorGenerado generado = EspecificacionRitmo.analizador();
+            AnalizadorGenerado.Salida r = generado.analizar(ed.getTexto());
+            tokens = r.tokens();
+            listaLexicos = r.errores();
+            salida.log("(Léxico generado: AFD mínimo de " + generado.automatas().minimo().numEstados() + " estados)");
+        } else {
+            AnalizadorLexico lexico = new AnalizadorLexico(ed.getTexto()).analizar();
+            tokens = lexico.getTokens();
+            listaLexicos = lexico.getErrores();
+        }
         for (Token t : tokens) {
             salida.agregarToken(t.lexema(), t.tipo().name(), t.linea(), t.columna());
         }
-        int erroresLexicos = reportar(lexico.getErrores(), todos);
+        int erroresLexicos = reportar(listaLexicos, todos);
         salida.log("Léxico:     " + tokens.size() + " tokens, " + erroresLexicos + " error(es).");
         if (hastaFase == 1) {
             terminar(ed, todos, tokens, erroresLexicos, 0, salida::mostrarTokens);
@@ -441,7 +473,7 @@ public class VentanaPrincipal extends JFrame {
         }
 
         // ---- Fase 2: análisis sintáctico
-        AnalizadorSintactico sintactico = new AnalizadorSintactico(tokens);
+        AnalizadorSintactico sintactico = new AnalizadorSintactico(tokens, listaLexicos);
         Programa programa = sintactico.analizar();
         salida.mostrarArbol(programa);
         int erroresSintacticos = reportar(sintactico.getErrores(), todos);

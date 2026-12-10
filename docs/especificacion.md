@@ -119,9 +119,9 @@ Las palabras reservadas, instrumentos, modos, dinámicas, tipos, booleanos y ope
 2. **Palabras reservadas antes que ID.** `f`, `la`, `y`, `x2` no pueden ser nombres de variable.
 3. **Un dígito solo es nota.** Un dígito aislado del 0 al 7 es NOTA o SILENCIO. En una expresión (por ejemplo `vueltas = 3`), el analizador sintáctico lo toma como número entero.
 4. **`si` tiene doble uso.** Es palabra reservada para condiciones, pero después de `escala =` se acepta como la nota si. `si#` y `sib` siempre son TONICA.
-5. **Barra diagonal.** `8/2` pegado es cifra de compás; para dividir se escriben espacios: `8 / 2`.
+5. **Barra diagonal.** Dígitos, `/` y dígitos, todo pegado, es una cifra de compás: `8/2`. Si después de la `/` no hay un dígito, la `/` es una división (o el inicio de un comentario `//`). Para dividir números se escriben espacios: `8 / 2`.
 6. **Mayúsculas y minúsculas se distinguen.** `tempo` es palabra reservada y `Tempo` es un ID.
-7. **Bemol.** La `b` después de un número solo es bemol si no forma parte de una palabra: `7b` es nota, `7 bajo` son dos tokens.
+7. **Bemol y octava abajo.** Una nota que termina en `b` o `_` no puede ir pegada a una letra o dígito: `7b` es una nota, pero `7bajo` es la nota `7` seguida del ID `bajo`. Si pasa, la nota se acorta un carácter a la vez hasta que quede separada.
 
 ### Errores léxicos
 
@@ -136,7 +136,9 @@ Las palabras reservadas, instrumentos, modos, dinámicas, tipos, booleanos y ope
 
 ---
 
-## 4. Gramática (BNF, LL(1))
+## 4. Gramática (EBNF)
+
+Esta es la versión **EBNF**, más fácil de leer. Para el análisis formal (FIRST, FOLLOW, matriz predictiva) se usa la versión en **BNF pura, factorizada por la izquierda**, que está en [teoria.md §5.2](teoria.md#52-gramática-libre-de-contexto-del-lenguaje) y en `gramatica/GramaticaRitmo.java`. Se verificó que esa versión es **LL(1)**: la matriz predictiva no tiene conflictos (Herramientas → Gramática LL(1), F10).
 
 ```
 programa        → sentencia* FIN
@@ -188,7 +190,10 @@ argumentos      → expresion ( ',' expresion )*
 
 **Precedencia** (de menor a mayor): `o` → `y` → `no` → comparaciones → `+ -` → `* /` → signo unario.
 
-**Recuperación de errores (modo pánico).** Al encontrar un error sintáctico se reporta y se descartan tokens hasta el inicio de la siguiente sentencia (o del siguiente elemento musical, si el error está dentro de una pista). Así se reportan varios errores en una sola compilación.
+**Recuperación de errores (modo pánico).** Al encontrar un error sintáctico se reporta y se descartan tokens hasta el inicio de la siguiente sentencia (o del siguiente elemento musical, si el error está dentro de una pista). Así se reportan varios errores en una sola compilación. Además:
+- Si falta un token al final de una línea (por ejemplo `escala = do` sin `mayor`), el error se marca justo después del último token de esa línea, no en la línea siguiente.
+- Si el analizador léxico ya reportó un error en ese lugar, no se agrega un error sintáctico que solo sería su consecuencia.
+- `repetir { … }`, `transponer { … }` y `si { … }` sin valor reportan qué falta y se sigue analizando el bloque.
 
 ---
 
