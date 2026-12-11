@@ -5,6 +5,7 @@ import com.compilapapu.gramatica.AnalizadorPredictivo;
 import com.compilapapu.gramatica.Gramatica;
 import com.compilapapu.errores.ErrorCompilacion;
 import com.compilapapu.lexico.Token;
+import com.compilapapu.sintactico.TablaSimbolos;
 
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
@@ -18,11 +19,15 @@ import java.awt.Component;
 import java.awt.Font;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 
 /**
  * Panel inferior con los resultados de cada fase:
- * Tokens (léxico), Árbol de derivación y Árbol abstracto (sintáctico), Errores y Consola.
+ * Tokens (léxico), Tabla de símbolos (léxico + sintáctico), Árbol de derivación y
+ * Árbol abstracto (sintáctico), Errores y Consola.
  */
 public class PanelSalida extends JTabbedPane {
 
@@ -31,6 +36,8 @@ public class PanelSalida extends JTabbedPane {
 
     private final DefaultTableModel modeloTokens =
             modeloNoEditable("#", "Lexema", "Token", "Código", "Categoría", "Línea", "Columna");
+    private final DefaultTableModel modeloSimbolos =
+            modeloNoEditable("#", "Nombre", "Categoría", "Tipo", "Declarado en", "Aparece en las líneas");
     private final DefaultTableModel modeloErrores =
             modeloNoEditable("Tipo", "Fase", "Línea", "Columna", "Descripción");
 
@@ -50,8 +57,12 @@ public class PanelSalida extends JTabbedPane {
     private final JTextArea consola = new JTextArea();
 
     private final JScrollPane panelTokens;
+    private final JScrollPane panelSimbolos;
     private final JScrollPane panelErrores;
     private final JScrollPane panelConsola;
+
+    /** Línea a la que salta cada fila de la tabla de símbolos con doble clic. */
+    private final List<Integer> lineasSimbolos = new ArrayList<>();
 
     /** Se llama con (línea, columna) cuando el usuario hace doble clic en un error o nodo del árbol. */
     private BiConsumer<Integer, Integer> irA = (l, c) -> { };
@@ -62,6 +73,20 @@ public class PanelSalida extends JTabbedPane {
         anchoMaximo(tablaTokens, 3, 70);
         anchoMaximo(tablaTokens, 5, 70);
         anchoMaximo(tablaTokens, 6, 70);
+
+        JTable tablaSimbolos = new JTable(modeloSimbolos);
+        anchoMaximo(tablaSimbolos, 0, 50);
+        anchoMaximo(tablaSimbolos, 4, 110);
+        tablaSimbolos.setToolTipText("Doble clic para ir a la declaración (o a la primera aparición)");
+        tablaSimbolos.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                int fila = tablaSimbolos.getSelectedRow();
+                if (e.getClickCount() == 2 && fila >= 0 && lineasSimbolos.get(fila) > 0) {
+                    irA.accept(lineasSimbolos.get(fila), 1);
+                }
+            }
+        });
 
         tablaErrores.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         anchoMaximo(tablaErrores, 0, 100);
@@ -96,10 +121,12 @@ public class PanelSalida extends JTabbedPane {
         consola.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 13));
 
         panelTokens = new JScrollPane(tablaTokens);
+        panelSimbolos = new JScrollPane(tablaSimbolos);
         panelErrores = new JScrollPane(tablaErrores);
         panelConsola = new JScrollPane(consola);
 
         addTab("Tokens", panelTokens);
+        addTab("Tabla de símbolos", panelSimbolos);
         addTab("Árbol de derivación", vistaDerivacion);
         addTab("Árbol abstracto (AST)", vistaAST);
         addTab("Errores", panelErrores);
@@ -125,6 +152,8 @@ public class PanelSalida extends JTabbedPane {
 
     public void limpiar() {
         modeloTokens.setRowCount(0);
+        modeloSimbolos.setRowCount(0);
+        lineasSimbolos.clear();
         modeloErrores.setRowCount(0);
         vistaDerivacion.limpiar("(compila para ver el árbol)");
         vistaAST.limpiar("(compila para ver el árbol)");
@@ -135,6 +164,14 @@ public class PanelSalida extends JTabbedPane {
     public void agregarToken(Token t) {
         modeloTokens.addRow(new Object[]{modeloTokens.getRowCount() + 1, t.lexema(), t.tipo().name(),
                 t.tipo().codigo(), t.tipo().categoria(), t.linea(), t.columna()});
+    }
+
+    public void agregarSimbolo(TablaSimbolos.Simbolo s) {
+        String declarado = s.linea() > 0 ? "línea " + s.linea() : "-";
+        String lineas = s.apariciones().stream().map(String::valueOf).collect(Collectors.joining(", "));
+        modeloSimbolos.addRow(new Object[]{modeloSimbolos.getRowCount() + 1, s.nombre(), s.categoria(), s.tipo(),
+                declarado, lineas});
+        lineasSimbolos.add(s.linea() > 0 ? s.linea() : s.apariciones().get(0));
     }
 
     public void agregarError(ErrorCompilacion e) {
@@ -161,6 +198,7 @@ public class PanelSalida extends JTabbedPane {
     }
 
     public void mostrarTokens() { setSelectedComponent(panelTokens); }
+    public void mostrarSimbolos() { setSelectedComponent(panelSimbolos); }
     public void mostrarArbol() { setSelectedComponent(vistaDerivacion); }
     public void mostrarErrores() { setSelectedComponent(panelErrores); }
     public void mostrarConsola() { setSelectedComponent(panelConsola); }

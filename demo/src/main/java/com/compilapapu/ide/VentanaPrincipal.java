@@ -10,6 +10,7 @@ import com.compilapapu.gramatica.GramaticaRitmo;
 import com.compilapapu.lexico.AnalizadorLexico;
 import com.compilapapu.lexico.Token;
 import com.compilapapu.sintactico.AnalizadorSintactico;
+import com.compilapapu.sintactico.TablaSimbolos;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -165,6 +166,7 @@ public class VentanaPrincipal extends JFrame {
         barra.add(editar);
         barra.add(compilar);
         barra.add(herramientas);
+        herramientas.setVisible(false); // oculto por ahora; cambiar a true para volver a mostrarlo
         barra.add(ayuda);
         return barra;
     }
@@ -480,6 +482,11 @@ public class VentanaPrincipal extends JFrame {
         if (predictivo == null) predictivo = new AnalizadorPredictivo(new AnalisisLL1(GramaticaRitmo.gramatica()));
         salida.mostrarDerivacion(predictivo.analizar(tokens, listaLexicos), GramaticaRitmo.gramatica());
         salida.log("2. Sintáctico: " + programa.sentencias().size() + " sentencias, " + erroresSintacticos + " error(es).");
+
+        // ---- Tabla de símbolos: identificadores del léxico + lo que el sintáctico sabe de ellos
+        TablaSimbolos tabla = TablaSimbolos.construir(programa, tokens);
+        for (TablaSimbolos.Simbolo s : tabla.simbolos()) salida.agregarSimbolo(s);
+        salida.log("   Tabla de símbolos: " + tabla.simbolos().size() + " identificador(es).");
         terminar(ed, todos, tokens, erroresLexicos + erroresSintacticos);
     }
 

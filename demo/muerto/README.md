@@ -8,6 +8,9 @@ ni Maven ni el IDE lo compilan. Se guarda solo como referencia.
 
 El compilador ahora solo ejecuta dos fases con **▶ Compilar** (F5): léxico y sintáctico.
 
-Para revivirlo habría que regresar `semantico/` a `src/main/java/com/compilapapu/semantico/`,
-volver a llamar a `AnalizadorSemantico` desde `VentanaPrincipal.compilar()` y regresar la
-pestaña "Tabla de símbolos" a `PanelSalida`.
+Para revivirlo habría que regresar `semantico/` a `src/main/java/com/compilapapu/semantico/` y
+volver a llamar a `AnalizadorSemantico` desde `VentanaPrincipal.compilar()`.
+
+La pestaña "Tabla de símbolos" del IDE ya no viene de aquí: ahora la arma
+`sintactico/TablaSimbolos.java` con lo que saben el léxico y el sintáctico (identificadores,
+categoría, tipo declarado y líneas), sin las revisiones semánticas de esta carpeta.
