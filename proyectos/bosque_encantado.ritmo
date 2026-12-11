@@ -1,0 +1,47 @@
+// ===== Tema del nivel 1 =====
+texto autor = "Tostitoños"
+titulo = "Bosque Encantado - " + autor     // unir textos
+tempo = 140
+compas = 4/4
+escala = do mayor
+
+// ----- Variables de distintos tipos
+entero vueltas = 2
+entero semitonos = 1 + 2 * 2              // operaciones con enteros: 5
+logico modoJefe = falso
+logico rapido = vueltas >= 2 y no modoJefe
+
+// ----- Frases: fragmentos musicales reutilizables
+frase motivo = { 1:8 3:8 5:4 1^:4 5:4 | }
+frase cierre = { 6:4 5:4 3:2 | }
+frase tema   = motivo + cierre            // unir frases
+frase eco    = invertir(motivo)           // función predefinida
+
+// ----- Pistas: juntas forman la mezcla
+melodia cuadrada {
+    mf tema
+    repetir vueltas {
+        [1, 3, 5]:2 0:4 1^:4 |
+    }
+    si modoJefe {
+        ff subir(motivo, semitonos)
+    } sino {
+        eco
+    }
+}
+
+bajo_1 triangular {
+    p
+    repetir x3 { 1_:2 5_:2 | }
+    4_:2 5_:2 ~ |
+    5_:1 |
+}
+
+acompanamiento piano {
+    mp [1, 3, 5]:1 | [4, 6, 1^]:1 | [5, 7, 2^]:1 | [1, 3, 5]:1 |
+    si rapido {
+        [1, 3, 5]:2 [1, 3, 5]:2 |
+    } sino {
+        [1, 3, 5]:1 |
+    }
+}

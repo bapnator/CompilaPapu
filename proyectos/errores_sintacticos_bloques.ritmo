@@ -1,0 +1,26 @@
+// ===== Errores sintácticos: bloques, condiciones y listas de notas =====
+// Sin errores léxicos. Cada "<--" marca un error sintáctico; después de cada
+// uno el analizador se recupera (modo pánico) y sigue con lo demás.
+titulo = "Bloques y listas"
+tempo = 120 +                // <-- falta el operando después de '+'
+compas = 3/4
+escala = la menor
+
+logico listo = verdadero y   // <-- falta el operando después de 'y'
+
+si listo {
+    tempo = 90
+} sino                       // <-- falta '{' después de 'sino'
+
+melodia sierra {
+    repetir { 1:4 2:4 3:4 | }    // <-- falta cuántas veces repetir
+    [1, 3, 5:2 |                 // <-- falta ']' para cerrar el acorde
+    transponer 2 1:4 |           // <-- falta el bloque '{ }' de transponer
+}
+
+repeticion {
+    piano = {C D E}          // <-- faltan las dos ',' entre las notas (2 errores)
+    bajo  = {C2:1, G2:1,}    // <-- sobra la ',' antes de '}'
+    ruido   {0:8, C:8}       // <-- falta '=' entre el instrumento y la lista
+    guitarra = {C, 1, E}     // <-- en una lista las notas van con letra, no con grado
+}

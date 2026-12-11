@@ -1,0 +1,15 @@
+titulo = "Prueba con errores sintácticos"
+tempo 120
+compas = 4/4
+escala = do
+
+entero x = (3 + 4
+voz melodia cuadrada {
+    1:4 2:4 3:4 4:4 |
+}
+
+melodia piano {
+    1:4 2:4 :4 3:4 |
+    [1, 0, 5]:2 |
+}
+5:4

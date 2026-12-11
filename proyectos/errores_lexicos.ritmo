@@ -1,0 +1,9 @@
+titulo = "Prueba con errores léxicos"
+tempo = 120 @
+compas = 4/3
+escala = do mayor
+
+melodia piano {
+    1:3 8# 0^ 5:4 $ |
+    "sin cerrar
+}
