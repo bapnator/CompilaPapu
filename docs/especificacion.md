@@ -261,6 +261,17 @@ argumentos      → expresion ( ',' expresion )*
 - **Token de error.** Donde el léxico rechazó un lexema, el sintáctico pone un marcador `ERROR_LEXICO`. El marcador ocupa el lugar del valor, nombre, nota o cifra que se esperaba (en `entero vueltas = 99999999999` cuenta como el valor), y donde no se esperaba nada se salta. Así un error léxico nunca produce errores sintácticos en cascada, ni siquiera en las líneas siguientes.
 - Si el analizador léxico ya reportó un error en ese lugar, no se agrega un error sintáctico que solo sería su consecuencia.
 - `repetir { … }`, `transponer { … }` y `si { … }` sin valor reportan qué falta y se sigue analizando el bloque.
+- **Producciones de error para los errores típicos.** En cada uno se reporta **un solo** error y se sigue analizando lo de adentro como lo que debía ser; sin esto, el contenido se leería como sentencias sueltas y saldrían errores en cascada:
+  - pista con el instrumento mal escrito (`melodia cuadrad { … }`), sin instrumento (`melodia { … }`) o sin nombre (`cuadrada { mf 1:4 }`);
+  - lista de notas con el instrumento mal escrito (`ruid = {C, D}`), también dentro de `repeticion`, y `repeticion` mal escrita (`repeticio { piano = {…} }`);
+  - un token de más antes de `{` (`piano piano {`, `repetir vueltas vueltas {`);
+  - falta la `{` de una pista, `repetir`, `transponer` o `si`, cuando la música empieza en la línea siguiente o la `}` está en la misma línea;
+  - un bloque `{ … }` o un `( … )` suelto dentro de la música (se borró o se escribió mal `repetir`, `transponer`, `si` o el nombre de la función): se salta entero;
+  - acordes: falta `[`, falta o sobra una `,`, o falta una nota (`1, 3, 5]`, `[1, 3 5]`, `[1, 3,]`);
+  - falta la `,` entre los argumentos de una función (`subir(motivo 2)`);
+  - música fuera de una pista (casi siempre sobra una `}`): se lee como música hasta la siguiente sentencia.
+- **Sobrante en la línea.** Si después de una sentencia completa queda algo en la misma línea que no empieza otra sentencia (`entero n = 1 2`, o `x = n 1 o n != 2`, donde falta un operador), se reporta una vez y se salta el resto de la línea.
+- En modo pánico, un nombre que está en la misma línea del error no se toma como inicio de otra sentencia (salvo que lo siga un instrumento, como en `voz melodia piano {`), y los bloques `{ … }` se saltan completos.
 - En una lista de notas, `{C D E}` reporta la coma que falta, `{C, D,}` la coma que sobra y `piano {C, D}` el `=` que falta, y en los tres casos se sigue leyendo la lista. Un error en una nota se salta hasta la siguiente coma.
 
 ---

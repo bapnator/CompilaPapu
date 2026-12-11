@@ -1133,8 +1133,9 @@ El compilador sigue usando el analizador **descendente recursivo** (botón Compi
 
 En CompilaPapu:
 - **Modo pánico** con dos conjuntos de sincronización: el inicio de una sentencia (`titulo`, `tempo`, `compas`, `escala`, tipo de dato, ID, `si`) y el inicio de un elemento musical. Así se reportan **varios errores** en una sola compilación.
-- **Nivel de frase:** dentro de un acorde, un silencio `[1, 0, 5]` se reporta y se salta sin abandonar el acorde.
-- **Producciones de error:** `repetir { … }`, `transponer { … }` y `si { … }` sin valor se reconocen, se reporta *"falta el número de repeticiones"* (o la cantidad, o la condición) y se sigue analizando el bloque.
+- **Nivel de frase:** dentro de un acorde, un silencio `[1, 0, 5]`, una coma que falta o que sobra se reportan y se corrigen sin abandonar el acorde; un token de más antes de `{` (`piano piano {`) se reporta y se borra; una `{` que falta se reporta y se inserta; si después de una sentencia sobra algo en la misma línea, se reporta una vez y se salta el resto de la línea.
+- **Producciones de error:** `repetir { … }`, `transponer { … }` y `si { … }` sin valor se reconocen, se reporta *"falta el número de repeticiones"* (o la cantidad, o la condición) y se sigue analizando el bloque. Igual con los errores más comunes al escribir una pista o una lista: el instrumento mal escrito o que falta (`melodia cuadrad { … }`, `ruid = {C, D}`), la pista sin nombre (`cuadrada { … }`), `repeticion` mal escrita, y la música que quedó fuera de una pista porque sobra una `}`. Cada uno da **un solo** error y se sigue analizando lo de adentro.
+- **Bloques completos:** al recuperarse, un bloque `{ … }` o un `( … )` suelto se salta entero, para que su `}` no cierre la pista antes de tiempo.
 - **Posición del error:** si falta un token al final de una línea, el error se marca justo después del token anterior, que es donde iba lo que falta, y no en la línea siguiente.
 - **Sin errores en cascada:** si el analizador léxico ya reportó un error entre el token anterior y el actual, el error sintáctico que provoca no se reporta.
 - Los mensajes dicen **qué se esperaba y qué se encontró**, y en el editor el error se subraya en rojo.
