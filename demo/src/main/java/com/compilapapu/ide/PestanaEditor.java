@@ -71,6 +71,7 @@ public class PestanaEditor extends JPanel {
         this.nombreTemporal = nombreTemporal;
         this.alCambiarEstado = alCambiarEstado;
 
+        area.setUI(new ResaltadoSintaxis()); // colores por tipo de token
         area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 14));
         area.setTabSize(4);
         area.setText(contenido);
