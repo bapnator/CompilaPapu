@@ -1,0 +1,16 @@
+// ===== Todas las construcciones =====
+// Programa válido pequeño que usa cada token y cada construcción de la gramática.
+// Lo usa la prueba de mutación (com.compilapapu.pruebas.PruebaMutacion).
+titulo = "Todos"
+tempo = 120
+compas = 4/4
+escala = fa# menor
+entero n = 1 + 2 - 3 * 4 / 5
+logico listo = verdadero y no falso o n == 1 o n != 2 o n < 3 o n > 4 o n <= 5 o n >= 6
+frase coro = { 1:4 }
+melodia piano {
+    mf repetir x2 { [1, 3, 5]:2 0:4 1^:4 ~ 1^:4 | }
+    transponer 2 { coro }
+    si listo { invertir(coro) } sino { coro }
+}
+repeticion { bajo = {C#5:4, Bb, 0} }

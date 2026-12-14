@@ -182,6 +182,10 @@ public class VentanaPrincipal extends JFrame {
         compilar.setToolTipText("Ejecuta el análisis léxico y sintáctico (F5)");
         compilar.setFont(compilar.getFont().deriveFont(java.awt.Font.BOLD));
         barra.add(compilar);
+        barra.addSeparator();
+        JButton matriz = boton("Matriz LL(1)", () -> new VentanaGramatica(this).mostrarMatrizRitmo().setVisible(true));
+        matriz.setToolTipText("Muestra FIRST, FOLLOW y la matriz predictiva de la gramática de .ritmo (112 producciones, 0 conflictos)");
+        barra.add(matriz);
         return barra;
     }
 

@@ -126,6 +126,15 @@ public class VentanaGramatica extends JFrame {
         cargarEjemplo();
     }
 
+    /** Carga la gramática de .ritmo y abre la pestaña de la matriz predictiva LL(1). */
+    public VentanaGramatica mostrarMatrizRitmo() {
+        if (ejemplos.getSelectedItem() != EjemplosGramatica.RITMO) {
+            ejemplos.setSelectedItem(EjemplosGramatica.RITMO);   // dispara cargarEjemplo()
+        }
+        pestanas.setSelectedIndex(2);
+        return this;
+    }
+
     private void cargarEjemplo() {
         EjemplosGramatica.Ejemplo e = (EjemplosGramatica.Ejemplo) ejemplos.getSelectedItem();
         if (e == null) return;
