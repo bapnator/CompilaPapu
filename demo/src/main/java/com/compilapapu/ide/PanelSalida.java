@@ -127,7 +127,7 @@ public class PanelSalida extends JTabbedPane {
 
         addTab("Tokens", panelTokens);
         addTab("Tabla de símbolos", panelSimbolos);
-        addTab("Árbol de derivación", vistaDerivacion);
+        // addTab("Árbol de derivación", vistaDerivacion);   // oculto: solo se muestra el AST (quitar // para volver a mostrarlo)
         addTab("Árbol abstracto (AST)", vistaAST);
         addTab("Errores", panelErrores);
         addTab("Consola", panelConsola);
@@ -199,7 +199,7 @@ public class PanelSalida extends JTabbedPane {
 
     public void mostrarTokens() { setSelectedComponent(panelTokens); }
     public void mostrarSimbolos() { setSelectedComponent(panelSimbolos); }
-    public void mostrarArbol() { setSelectedComponent(vistaDerivacion); }
+    public void mostrarArbol() { setSelectedComponent(vistaAST); }
     public void mostrarErrores() { setSelectedComponent(panelErrores); }
     public void mostrarConsola() { setSelectedComponent(panelConsola); }
 
