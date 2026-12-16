@@ -1,0 +1,45 @@
+// ===== Batalla contra el jefe final =====
+entero fase = 2
+texto  aviso = "Fase " + fase            // "Fase 2"
+
+titulo = "Jefe Final - " + aviso
+tempo = 160
+compas = 4/4
+escala = la menor
+
+// ----- Variables
+entero vueltas = fase * 2               // 4
+logico furia = fase > 1                 // verdadero
+
+// ----- Frases
+frase ataque  = { 1:8 1:8 3:8 1:8 5:4 4:4 | }
+frase golpe   = { [1, 3, 5]:4 0:4 [1, 3, 5]:4 0:4 | }
+frase subida  = { 1:16 2:16 3:16 4:16 5:4 6:4 7:4 | }
+frase batalla = ataque + golpe          // 2 compases
+
+// ----- Pistas
+melodia cuadrada {
+    f batalla
+    si furia {
+        ff subir(ataque, 3)
+    } sino {
+        mf ataque
+    }
+    subida
+    golpe
+}
+
+bajo_1 triangular {
+    mp
+    repetir vueltas {
+        1_:4 1_:4 5_:4 5_:4 |
+    }
+    1_:1 |
+}
+
+ritmo ruido {
+    p
+    repetir x5 {
+        1:8 1:8 1:4 1:8 1:8 1:4 |
+    }
+}
