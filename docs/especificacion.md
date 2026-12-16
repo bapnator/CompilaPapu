@@ -176,6 +176,7 @@ Las palabras reservadas, instrumentos, modos, dinámicas, tipos, booleanos y ope
 6. **Mayúsculas y minúsculas se distinguen.** `tempo` es palabra reservada y `Tempo` es un ID.
 7. **Nada pegado a un número.** Un número, nota, silencio, duración o cifra de compás no puede ir pegado a letras, dígitos ni a otros `#`, `^` o `_`. Si pasa, todo el pedazo es **un solo error léxico** (lexema mal formado), en vez de partirse en tokens válidos que luego rechazaría el sintáctico: `12abc`, `140bpm`, `7bajo`, `3abc`, `1#b`, `1^_`, `:4abc` y `4/4abc` son errores léxicos. Para escribir una nota y luego otra cosa se deja un espacio: `7 bajo`.
 8. **Notas con letra.** Una letra de la A a la G sola (o con `b`, `#` y una octava) es NOTA_LETRA, en mayúscula o minúscula: `c`, `Bb` y `g3` son notas, no nombres de variable; `cb` es do bemol. Con más letras ya es un ID (`cama`, `bajo_1`). La excepción es `f` sola, que sigue siendo la dinámica *forte*; dentro de una lista de notas el sintáctico la toma como la nota F (`F`, `f#` y `fb` siempre son notas).
+9. **Un carácter inválido pegado arruina todo el pedazo.** Si un carácter que no es del lenguaje va pegado a una palabra o número (sin espacio, operador ni delimitador en medio), todo el pedazo es **un solo error léxico**: `ma@yor`, `@autor`, `4@/4`, `acompañamiento`. Sin esta regla, `ma@yor` se partía en `ma`, `@` y `yor`, y el sintáctico reportaba además que `ma` no es un modo. El mensaje sugiere el pedazo sin el carácter inválido si eso forma un token (`¿quisiste escribir 'mayor'?`; la `ñ` y los acentos se cambian por su letra: `acompanamiento`). Un carácter inválido suelto (`x + @ y`) sigue siendo un error de un carácter. Igual con la `:` sin figura pegada a algo (`14:`, `:a16`): es una sola duración mal escrita, y si al mover la `:` queda una nota con su duración se sugiere (`¿quisiste escribir '1:4'?`).
 
 ### Errores léxicos
 
@@ -183,11 +184,14 @@ Las palabras reservadas, instrumentos, modos, dinámicas, tipos, booleanos y ope
 |---|---|
 | Carácter no reconocido | `@`, `$`, `!`, `ñ` (fuera de cadenas y comentarios) |
 | Cadena sin cerrar | `"Bosque` |
+| Comilla sin pareja al final de una palabra | `titulo = hola"` (falta la de apertura o sobra esa) |
 | Grado fuera de escala | `8#`, `9^` |
 | Silencio con alteración u octava | `0#`, `0^` |
-| Duración no válida | `:3`, `:` |
+| Duración no válida | `:3`, `:`, `:a16` |
+| Duración mal escrita (regla 9) | `14:` (¿quisiste escribir `1:4`?) |
 | Cifra de compás no válida | `4/3`, `04/4` |
 | Lexema mal formado (regla 7) | `12abc`, `140bpm`, `7bajo`, `:4abc`, `4/4abc` |
+| Lexema mal formado (regla 9) | `ma@yor`, `@autor`, `4@/4`, `acompañamiento` |
 | Nota mal formada | `1#b`, `1^_`, `1##` (más de una alteración, o `^` y `_` juntos) |
 | Octava fuera de rango | `C9`, `C#9`, `Bb12` (la octava va de 0 a 8) |
 | Número demasiado grande | `99999999999`, `x99999999999` (el máximo es 2147483647) |
@@ -198,7 +202,7 @@ Todos estos se reportan con fase **Léxico**: si el texto no forma un lexema vá
 
 ## 4. Gramática (EBNF)
 
-Esta es la versión **EBNF**, más fácil de leer. Para el análisis formal (FIRST, FOLLOW, matriz predictiva) se usa la versión en **BNF pura, factorizada por la izquierda**, que está en [teoria.md §5.2](teoria.md#52-gramática-libre-de-contexto-del-lenguaje) y en `gramatica/GramaticaRitmo.java`. Se verificó que esa versión es **LL(1)**: la matriz predictiva no tiene conflictos (Herramientas → Gramáticas, F10).
+Esta es la versión **EBNF**, más fácil de leer. Para el análisis formal (FIRST, FOLLOW, matriz predictiva) se usa la versión en **BNF pura, factorizada por la izquierda**, que está en [teoria.md §5.2](teoria.md#52-gramática-libre-de-contexto-del-lenguaje) y en `gramatica/GramaticaRitmo.java`. Se verificó que esa versión es **LL(1)**: la matriz predictiva no tiene conflictos (botón **Matriz LL(1)** de la barra de herramientas).
 
 ```
 programa        → sentencia* FIN
@@ -273,6 +277,20 @@ argumentos      → expresion ( ',' expresion )*
 - **Sobrante en la línea.** Si después de una sentencia completa queda algo en la misma línea que no empieza otra sentencia (`entero n = 1 2`, o `x = n 1 o n != 2`, donde falta un operador), se reporta una vez y se salta el resto de la línea.
 - En modo pánico, un nombre que está en la misma línea del error no se toma como inicio de otra sentencia (salvo que lo siga un instrumento, como en `voz melodia piano {`), y los bloques `{ … }` se saltan completos.
 - En una lista de notas, `{C D E}` reporta la coma que falta, `{C, D,}` la coma que sobra y `piano {C, D}` el `=` que falta, y en los tres casos se sigue leyendo la lista. Un error en una nota se salta hasta la siguiente coma.
+- **Errores de un carácter** (una letra o símbolo de menos, de más o volteado; ver la prueba por carácter en `PruebaMutacion --letras`). Cada uno da **un solo** mensaje, en la línea del cambio:
+  - un elemento malo dentro de un acorde que sí se cierra en su línea (`[-1, 3, 5]`, `[x3, 5]`, `[11, 3]`, `[1@, 3]`) se reporta una vez y se sigue con el siguiente elemento;
+  - un error dentro de los argumentos de una llamada (`subir(ata=que, 3)`) se salta hasta la `)` de esa llamada;
+  - el operando de un operador va en su misma línea: `frase batalla = ataque + golpe-` al final de la línea es un valor que falta, no una suma con la sentencia de abajo;
+  - un nombre suelto después de una sentencia completa (`rapido = n >= 2 y nao modoJefe`, `eco = invertir(motivo)x`) se reporta en esa línea, y si ahí ya hubo un error léxico se toma como parte de él;
+  - en `transponer`, `repetir` y `si`, la `{` es el bloque, no una frase: `transponer 2 - { coro }` reporta el valor que falta y no se come el bloque;
+  - dentro de un bloque, `co=ro` o `coro=` son errores ahí mismo; solo se toma como sentencia global (falta la `}`) si empieza la línea y ninguna `}` cierra el bloque;
+  - una palabra del lenguaje en lugar del nombre de una variable (`entero si = 3`, `frase b = {…}`) se reporta una vez y se usa como el nombre;
+  - un bloque suelto o una duración suelta justo después de otro error de la misma línea (`@transponer 2 { coro }`, `1-_:4`) no dan un segundo error;
+  - dos errores en el mismo lugar son el mismo: se deja el primero;
+  - una comilla sin pareja voltea la línea (lo que era texto se lee como código y al revés): solo se reporta la comilla.
+- **Llaves de más o de menos.** Antes de analizar se cuentan las `{` y las `}` de todo el archivo. Si no cuadran, se sabe qué llave es la que sobra o falta, y se reporta solo ella: `Sobra '{'` dentro de un bloque, `Sobra '}'` justo después de cerrar un bloque o lista, `Falta '}' antes de 'sino'`, `Falta '{'` de una frase (`frase motivo = 1:8 3:8 }`) o de `repeticion`, y la `}` que queda sola por una `{` que faltaba no da otro error. Si a un bloque le falta su `}` y el código está sangrado, el error se marca donde la sangría regresa a la de la línea que abrió el bloque (no al final de la pista ni del archivo).
+- **Sugerencias "¿quisiste escribir…?".** Si a una palabra reservada le falta o le sobra una letra (`scala`, `frse`, `repetr`, `cuadrad`, `mayr`), el léxico la toma como un nombre válido y el error sale en el sintáctico, a veces en otro token (`scala = do mayor` falla en `do`). Para cada error se prueban las palabras de su línea que están a una letra de una palabra del lenguaje (reservadas, tónicas y funciones; distancia de Damerau-Levenshtein 1) o dos palabras que juntas forman una (`repet icion`): se cambia la palabra, se vuelve a analizar y **solo si así desaparece el error** se agrega la sugerencia. Si la palabra culpable está antes del lugar del error, el error se marca en ella: `'scala' no es una palabra del lenguaje (¿quisiste escribir 'escala'?); por eso: …`.
+- **Advertencias** (no impiden compilar, se subrayan en amarillo). Si el programa no tiene errores pero usa un nombre que nunca se declaró (con un tipo o como pista) y está a una letra de una palabra del lenguaje (`tmpo = 140`, `si faso { }`), o llama a una función que no es predefinida (`invertr(coro)`), se avisa: así como está es válido, pero casi seguro es un error de dedo.
 
 ---
 

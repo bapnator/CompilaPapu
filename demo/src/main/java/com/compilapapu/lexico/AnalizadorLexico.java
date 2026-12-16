@@ -66,6 +66,9 @@ public class AnalizadorLexico {
             Map.entry("ff", TipoToken.DINAMICA)
     );
 
+    /** Las palabras reservadas del lenguaje (para sugerir "¿quisiste decir...?"). */
+    public static Set<String> palabrasReservadas() { return RESERVADAS.keySet(); }
+
     /** Nombres de nota en solfeo para TONICA → (do|re|mi|fa|sol|la|si)(#|b)? */
     private static final Set<String> NOMBRES_TONICA = Set.of("do", "re", "mi", "fa", "sol", "la", "si");
 
@@ -109,6 +112,7 @@ public class AnalizadorLexico {
             else if (esLetra(c) || c == '_') leerPalabra();
             else leerSimbolo(c);
         }
+        CaracteresInvalidos.unir(fuente, tokens, errores);   // regla 9: "ma@yor" es un solo error
         return this;
     }
 
@@ -145,6 +149,12 @@ public class AnalizadorLexico {
         avanzar(); // ':'
         String figura = leerDigitos();
         if (figura.isEmpty()) {
+            // ":a16", ":_4": lo pegado a ':' es parte de la duración mal escrita (un solo error)
+            if (esLetra(actual()) || actual() == '_' || actual() == '#' || actual() == '^') {
+                while (esLetraODigito(actual()) || actual() == '_' || actual() == '#' || actual() == '^') avanzar();
+                error("Duración no válida '" + lexemaActual() + "' (usa 1, 2, 4, 8 o 16)");
+                return;
+            }
             error("Duración no válida: falta la figura después de ':' (usa 1, 2, 4, 8 o 16)");
             return;
         }
@@ -293,7 +303,7 @@ public class AnalizadorLexico {
             case '>' -> agregar(consumirSi('=') ? TipoToken.OP_MAYOR_IGUAL : TipoToken.OP_MAYOR);
             case '!' -> {
                 if (consumirSi('=')) agregar(TipoToken.OP_DIFERENTE);
-                else error("Carácter no reconocido '!' (¿quisiste escribir '!='?)");
+                else error(CaracteresInvalidos.noReconocido('!'));
             }
             case '+' -> agregar(TipoToken.OP_SUMA);
             case '-' -> agregar(TipoToken.OP_RESTA);
@@ -307,7 +317,7 @@ public class AnalizadorLexico {
             case '(' -> agregar(TipoToken.PAR_IZQ);
             case ')' -> agregar(TipoToken.PAR_DER);
             case ',' -> agregar(TipoToken.COMA);
-            default -> error("Carácter no reconocido '" + c + "'");
+            default -> error(CaracteresInvalidos.noReconocido(c));
         }
     }
 

@@ -1,6 +1,7 @@
 package com.compilapapu.generador;
 
 import com.compilapapu.errores.ErrorCompilacion;
+import com.compilapapu.lexico.CaracteresInvalidos;
 import com.compilapapu.lexico.Token;
 
 import java.util.ArrayList;
@@ -54,7 +55,7 @@ public final class AnalizadorGenerado {
 
             if (regla < 0) {
                 // Ninguna regla reconoce nada aquí: carácter inválido
-                errores.add(new ErrorCompilacion(FASE, linea, columna, "Carácter no reconocido '" + fuente.charAt(pos) + "'"));
+                errores.add(new ErrorCompilacion(FASE, linea, columna, CaracteresInvalidos.noReconocido(fuente.charAt(pos))));
                 largo = 1;
             } else {
                 String lexema = fuente.substring(pos, pos + largo);
@@ -76,6 +77,7 @@ public final class AnalizadorGenerado {
             }
             pos += largo;
         }
+        CaracteresInvalidos.unir(fuente, tokens, errores);   // regla 9, igual que el escrito a mano
         return new Salida(tokens, errores);
     }
 }

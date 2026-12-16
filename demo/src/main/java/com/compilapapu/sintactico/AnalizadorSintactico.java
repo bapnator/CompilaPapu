@@ -6,6 +6,7 @@ import com.compilapapu.ast.Expresion;
 import com.compilapapu.ast.Programa;
 import com.compilapapu.ast.Sentencia;
 import com.compilapapu.errores.ErrorCompilacion;
+import com.compilapapu.lexico.CaracteresInvalidos;
 import com.compilapapu.lexico.TipoToken;
 import com.compilapapu.lexico.Token;
 
@@ -73,10 +74,21 @@ public class AnalizadorSintactico {
      *                       sintácticos que solo son consecuencia de ellos
      */
     public AnalizadorSintactico(List<Token> entrada, List<ErrorCompilacion> erroresLexicos) {
+        this(entrada, erroresLexicos, true);
+    }
+
+    /** @param conSugerencias false para los reanálisis de prueba que hace {@link Sugerencias} */
+    AnalizadorSintactico(List<Token> entrada, List<ErrorCompilacion> erroresLexicos, boolean conSugerencias) {
         this.erroresLexicos = erroresLexicos;
+        this.conSugerencias = conSugerencias;
         // Los comentarios no participan en la gramática
         for (Token t : entrada) if (t.tipo() != COMENTARIO) tokens.add(t);
+        this.entrada = new ArrayList<>(tokens);
         insertarMarcadoresDeError();
+        for (Token t : tokens) {
+            if (t.tipo() == LLAVE_DER) llavesDeMas++;
+            else if (t.tipo() == LLAVE_IZQ) llavesDeMas--;
+        }
         Token ultimo = tokens.isEmpty() ? null : tokens.get(tokens.size() - 1);
         int linea = ultimo == null ? 1 : ultimo.linea();
         int columna = ultimo == null ? 1 : ultimo.columna() + ultimo.lexema().length();
@@ -84,6 +96,23 @@ public class AnalizadorSintactico {
     }
 
     public List<ErrorCompilacion> getErrores() { return errores; }
+
+    /** Los tokens tal como llegaron del léxico (sin comentarios ni marcadores), para las sugerencias. */
+    private final List<Token> entrada;
+    private final boolean conSugerencias;
+
+    /**
+     * Cuántas '}' hay de más en todo el archivo (negativo: cuántas '{' hay de más). Si es distinto
+     * de 0, se borró o se duplicó una llave: con eso se decide si una llave rara es la que sobra
+     * (y se reporta solo ella) o es parte de un bloque bien formado.
+     */
+    private int llavesDeMas = 0;
+
+    /**
+     * '{' que faltaban y ya se reportaron sin recuperarse (el bloque no se abrió). Su '}' va a
+     * aparecer sola más adelante: no es otro error, es el mismo.
+     */
+    private int cierresHuerfanos = 0;
 
     /**
      * Token de error. Donde el léxico rechazó un lexema (y lo descartó) se pone un
@@ -95,6 +124,10 @@ public class AnalizadorSintactico {
     private void insertarMarcadoresDeError() {
         for (ErrorCompilacion e : erroresLexicos) {
             if (e.advertencia()) continue;
+            // Un carácter inválido suelto ("x + @ y") sobra: no ocupa el lugar de ningún valor,
+            // así que no lleva marcador (si lo llevara, "y" quedaría de más y saldría otro error).
+            // Si iba pegado a algo, el léxico ya lo unió en un lexema mal formado, que sí lleva marcador.
+            if (e.mensaje().startsWith(CaracteresInvalidos.NO_RECONOCIDO)) continue;
             int i = 0;
             while (i < tokens.size() && comparar(tokens.get(i).linea(), tokens.get(i).columna(), e.linea(), e.columna()) < 0) i++;
             tokens.add(i, new Token(ERROR_LEXICO, "", e.linea(), e.columna()));
@@ -109,6 +142,17 @@ public class AnalizadorSintactico {
         while (!es(FIN)) {
             Sentencia s = sentenciaConRecuperacion();
             if (s != null) sentencias.add(s);
+        }
+        if (conSugerencias) {
+            // "¿quisiste escribir 'escala'?" (solo si se comprobó que con eso se quita el error)
+            List<ErrorCompilacion> conSugerencia = Sugerencias.sugerir(entrada, erroresLexicos, errores);
+            errores.clear();
+            errores.addAll(conSugerencia);
+            // Advertencias: nombres no declarados que se parecen a una palabra del lenguaje ("faso").
+            // Solo si no hay errores: con errores, una declaración rota haría saltar avisos falsos.
+            if (errores.isEmpty() && erroresLexicos.stream().noneMatch(e -> !e.advertencia())) {
+                errores.addAll(Sugerencias.advertencias(entrada));
+            }
         }
         return new Programa(sentencias, 1, 1);
     }
@@ -144,12 +188,59 @@ public class AnalizadorSintactico {
     private void sobranteEnLaLinea() {
         if (pos == 0 || es(FIN) || es(LLAVE_DER)) return;
         int linea = tokens.get(pos - 1).linea();
-        if (actual().linea() != linea || INICIO_SENTENCIA.contains(actual().tipo())) return;
+        if (actual().linea() != linea) return;
+        if (hayErrorLexicoAntesEnLaLinea(actual()) && !pareceSentenciaGlobal()) {
+            // "listo = n >= 2 y @no modoJefe": el léxico ya marcó el error de esta línea; lo que
+            // sobra después ("modoJefe") es consecuencia suya, no otro error
+            saltarRestoDeLinea(linea);
+            return;
+        }
+        if (INICIO_SENTENCIA.contains(actual().tipo()) && !idSobrante()) return;
+        if (llavesDeMas > 0 && cierraEnLaMismaLinea()) {
+            // "frase motivo = 1:8 3:8 5:4 }": la frase perdió su '{'
+            Token valor = valorDeLaAsignacion(linea);
+            registrarEn(valor, "Falta '{' para abrir la frase antes de " + describir(valor) + " (ej. frase f = { 1 2 3 })");
+            while (!es(LLAVE_DER)) avanzar();
+            avanzar();
+            llavesDeMas--;
+            return;
+        }
         registrar("No se esperaba " + describir(actual()) + " después de la sentencia (¿falta un operador o un salto de línea?)");
+        saltarRestoDeLinea(linea);
+    }
+
+    /** El primer token después del '=' de la sentencia de esta línea (o el actual si no hay '='). */
+    private Token valorDeLaAsignacion(int linea) {
+        for (int i = pos - 1; i > 0 && tokens.get(i).linea() == linea; i--) {
+            if (tokens.get(i).tipo() == OP_ASIG) return tokens.get(i + 1);
+        }
+        return actual();
+    }
+
+    /**
+     * "rapido = vueltas >= 2 y nao modoJefe", "eco = invertir(motivo)x": un nombre después de una
+     * sentencia completa, en la misma línea, que no empieza otra sentencia (no le sigue '=', un
+     * instrumento, '{' ni otro nombre en su línea). Sobra; si no, el error saldría en la línea de abajo.
+     */
+    private boolean idSobrante() {
+        if (!es(ID)) return false;
+        Token sig = siguiente();
+        if (sig.linea() != actual().linea()) return true;
+        return sig.tipo() != OP_ASIG && sig.tipo() != INSTRUMENTO && sig.tipo() != LLAVE_IZQ && sig.tipo() != ID;
+    }
+
+    private void saltarRestoDeLinea(int linea) {
         while (!es(FIN) && !es(LLAVE_DER) && actual().linea() == linea) {
             if (es(LLAVE_IZQ)) saltarLlaves();
             else avanzar();
         }
+    }
+
+    private boolean hayErrorLexicoAntesEnLaLinea(Token t) {
+        for (ErrorCompilacion e : erroresLexicos) {
+            if (!e.advertencia() && e.linea() == t.linea() && e.columna() < t.columna()) return true;
+        }
+        return false;
     }
 
     /** Salta un bloque '{ ... }' completo, con los bloques que tenga adentro. */
@@ -210,7 +301,18 @@ public class AnalizadorSintactico {
             }
             case TIPO_DATO -> {
                 avanzar();
-                Token nombre = esperar(ID, "Se esperaba el nombre de la variable después de '" + t.lexema() + "'");
+                // solo si de verdad ocupa el lugar del nombre: le sigue '=' o termina la línea
+                String reservada = actual().linea() == t.linea()
+                        && (siguiente().tipo() == OP_ASIG && asignacionesEnLaLinea() == 1
+                            || siguiente().linea() > actual().linea() || siguiente().tipo() == FIN)
+                        ? palabraDelLenguaje(actual()) : null;
+                if (reservada != null) {
+                    // "entero si = 3", "frase b = {...}": la palabra es del lenguaje; se reporta y se usa como nombre
+                    registrar("'" + actual().lexema() + "' no puede ser nombre de variable: es " + reservada
+                            + " del lenguaje (usa otro nombre)");
+                }
+                Token nombre = reservada != null ? avanzar()
+                        : esperar(ID, "Se esperaba el nombre de la variable después de '" + t.lexema() + "'");
                 Expresion valor = null;
                 if (es(OP_ASIG)) {
                     avanzar();
@@ -230,6 +332,13 @@ public class AnalizadorSintactico {
                     avanzar();
                     return new Sentencia.Asignacion(t.lexema(), expresion(), t.linea(), t.columna());
                 }
+                if (!es(INSTRUMENTO) && !es(FIN) && siguiente().tipo() == INSTRUMENTO && adelante(2).tipo() == LLAVE_IZQ
+                        && siguiente().linea() == t.linea()) {
+                    // "melodia- cuadrada {": sobra algo entre el nombre de la pista y el instrumento
+                    registrar("No se esperaba " + describir(actual()) + " entre el nombre de la pista '" + t.lexema()
+                            + "' y su instrumento");
+                    avanzar();
+                }
                 if (es(INSTRUMENTO)) {
                     Token instrumento = avanzar();
                     BloqueMusical cuerpo = bloqueMusical(true);
@@ -238,6 +347,14 @@ public class AnalizadorSintactico {
                 // "melodia cuadrad { ... }" o "melodia { ... }": es una pista con el instrumento mal
                 // escrito o sin instrumento. Se reporta UN error y se analiza el bloque como pista;
                 // si no, todo lo de adentro se leería como sentencias sueltas (errores en cascada).
+                if (es(ID) && siguiente().tipo() == LLAVE_IZQ && actual().linea() == t.linea()
+                        && adelante(2).tipo() == INSTRUMENTO && adelante(3).tipo() == OP_ASIG) {
+                    // "repet icion { piano = {C, D} }": adentro hay listas de notas → debía ser 'repeticion'
+                    Token malo = avanzar();
+                    registrarEn(t, "Se esperaba 'repeticion' antes de '{', pero se encontró '" + t.lexema() + " "
+                            + malo.lexema() + "'");
+                    return restoBucle(t);
+                }
                 if (es(ID) && siguiente().tipo() == LLAVE_IZQ && actual().linea() == t.linea()) {
                     Token malo = avanzar();
                     registrarEn(malo, "'" + malo.lexema() + "' no es un instrumento. La pista '" + t.lexema()
@@ -292,6 +409,23 @@ public class AnalizadorSintactico {
                     musicaSuelta();
                     return null;
                 }
+                if (t.tipo() == LLAVE_DER && cierresHuerfanos > 0) {
+                    // la '}' de un bloque al que le faltó la '{' (ya se reportó)
+                    cierresHuerfanos--;
+                    llavesDeMas--;
+                    avanzar();
+                    return null;
+                }
+                if (t.tipo() == LLAVE_IZQ) {
+                    if (siguiente().tipo() == INSTRUMENTO && adelante(2).tipo() == OP_ASIG) {
+                        // "{ bajo = {C, D} }": se borró 'repeticion'
+                        registrar("Falta 'repeticion' antes de '{' (ej. repeticion { piano = {C, D, E, F} })");
+                        return restoBucle(t);
+                    }
+                    registrar("Sentencia no válida: no se esperaba '{'");
+                    saltarLlaves();
+                    return null;
+                }
                 return error("Sentencia no válida: no se esperaba " + describir(t));
             }
         }
@@ -304,7 +438,7 @@ public class AnalizadorSintactico {
      * de la pista: se consume sin otro error.
      */
     private void musicaSuelta() {
-        leerElementos(new ArrayList<>());
+        leerElementos(new ArrayList<>(), null);
         if (es(LLAVE_DER) && nivelBloques == 0) avanzar();
     }
 
@@ -354,12 +488,28 @@ public class AnalizadorSintactico {
             Token r = avanzar();
             veces = aEntero(r.lexema().substring(1));
         }
-        Token abre = abrirLlave( "Se esperaba '{' después de 'repeticion' (ej. repeticion { piano = {C, D, E, F} })");
+        Token abre;
+        if (!es(LLAVE_IZQ) && llavesDeMas > 0 && (es(INSTRUMENTO) && siguiente().tipo() == OP_ASIG || secuenciaMalEscrita())) {
+            // "repeticion bajo = {C, D} }": falta la '{' pero las secuencias ya empiezan; se sigue como si estuviera
+            errorEnElFinalDelAnterior("Falta '{' después de '" + tokens.get(pos - 1).lexema()
+                    + "' (ej. repeticion { piano = {C, D, E, F} })");
+            llavesDeMas--;
+            abre = tokens.get(pos - 1);
+        } else {
+            abre = abrirLlave("Se esperaba '{' después de 'repeticion' (ej. repeticion { piano = {C, D, E, F} })");
+        }
         List<Sentencia.Secuencia> secuencias = new ArrayList<>();
         // un instrumento aquí es una secuencia del bucle, no el inicio de otra sentencia
-        while (!es(LLAVE_DER) && !es(FIN) && (es(INSTRUMENTO) || secuenciaMalEscrita() || !comienzaOtraSentencia())) {
+        while (!es(LLAVE_DER) && !es(FIN) && (es(INSTRUMENTO) || secuenciaMalEscrita() || sobraAntesDeSecuencia()
+                || !comienzaOtraSentencia())) {
             int inicio = pos;
             try {
+                if (sobraAntesDeSecuencia()) {
+                    // "repeticion {x / piano = {C, D}": sobra un nombre antes de la secuencia
+                    registrar("No se esperaba " + describir(actual()) + " dentro de 'repeticion'");
+                    avanzar();
+                    continue;
+                }
                 if (secuenciaMalEscrita()) {
                     leerSecuenciaMalEscrita();
                     continue;
@@ -376,6 +526,11 @@ public class AnalizadorSintactico {
         }
         esperar(LLAVE_DER, "Falta '}' para cerrar la repetición abierta en la línea " + abre.linea());
         return new Sentencia.Bucle(veces, secuencias, t.linea(), t.columna());
+    }
+
+    /** "x piano = {": un nombre suelto justo antes de una secuencia de 'repeticion'. */
+    private boolean sobraAntesDeSecuencia() {
+        return es(ID) && siguiente().tipo() == INSTRUMENTO && adelante(2).tipo() == OP_ASIG;
     }
 
     /** secuencia → INSTRUMENTO '=' '{' ( notaDeLista ( ',' notaDeLista )* )? '}' */
@@ -412,7 +567,13 @@ public class AnalizadorSintactico {
                 registrar("Falta ',' entre las notas de la lista");
             }
         }
-        esperar(LLAVE_DER, "Falta '}' para cerrar la lista de notas abierta en la línea " + abre.linea());
+        Token cierre = esperar(LLAVE_DER, "Falta '}' para cerrar la lista de notas abierta en la línea " + abre.linea());
+        if (llavesDeMas > 0 && es(LLAVE_DER) && actual().linea() == cierre.linea()) {
+            if (cierresHuerfanos > 0) cierresHuerfanos--;   // es la de una '{' que faltaba (ya reportada)
+            else registrar("Sobra '}' (no tiene su '{')");
+            llavesDeMas--;
+            avanzar();
+        }
         return notas;
     }
 
@@ -464,9 +625,23 @@ public class AnalizadorSintactico {
         if (es(CORCHETE_IZQ)) {
             acorde = true;
             avanzar();
-            do {
-                notas.add(notaLetra("Se esperaba una nota (C, D, E, F, G, A, B) dentro del acorde").lexema());
-            } while (aceptar(COMA));
+            while (true) {
+                if (!esNotaLetra() && !es(COMA) && !es(CORCHETE_DER) && cierraEnLaLinea(CORCHETE_DER)) {
+                    // "[C, X, E]": el elemento no es una nota, pero el acorde se cierra en esta línea
+                    registrar(es(NOTA) ? letraNoGrado() : "Se esperaba una nota (C, D, E, F, G, A, B) dentro del acorde, pero se encontró "
+                            + describir(actual()));
+                    saltarElementoDelAcorde();
+                } else {
+                    notas.add(notaLetra("Se esperaba una nota (C, D, E, F, G, A, B) dentro del acorde").lexema());
+                }
+                if (aceptar(COMA)) continue;
+                if (!es(CORCHETE_DER) && cierraEnLaLinea(CORCHETE_DER)) {
+                    registrar("No se esperaba " + describir(actual()) + " dentro del acorde");
+                    saltarElementoDelAcorde();
+                    if (aceptar(COMA)) continue;
+                }
+                break;
+            }
             esperar(CORCHETE_DER, "Falta ']' para cerrar el acorde");
         } else if (es(SILENCIO)) {
             notas.add(avanzar().lexema());
@@ -477,12 +652,38 @@ public class AnalizadorSintactico {
         return new ElementoMusical.Evento(notas, acorde, duracion, t.linea(), t.columna());
     }
 
+    private String letraNoGrado() {
+        return "En una lista las notas se escriben con letra (C, D, E, F, G, A, B), no con grados como '"
+                + actual().lexema() + "'";
+    }
+
+    private boolean esNotaLetra() {
+        return es(NOTA_LETRA) || es(DINAMICA) || es(ERROR_LEXICO);
+    }
+
+    /**
+     * ¿El token dado aparece más adelante en la misma línea, antes de que se abra o cierre otro
+     * bloque? Sirve para saber si un acorde con un elemento malo sí se cierra en su línea.
+     */
+    private boolean cierraEnLaLinea(TipoToken tipo) {
+        int linea = actual().linea();
+        for (int i = pos; i < tokens.size(); i++) {
+            Token k = tokens.get(i);
+            if (k.tipo() == FIN || k.linea() != linea) return false;
+            if (k.tipo() == tipo) return true;
+            if (k.tipo() == LLAVE_IZQ || k.tipo() == LLAVE_DER || k.tipo() == CORCHETE_IZQ && i > pos) return false;
+        }
+        return false;
+    }
+
+    /** Salta lo que queda del elemento malo de un acorde, hasta la siguiente ',' o el ']'. */
+    private void saltarElementoDelAcorde() {
+        while (!es(COMA) && !es(CORCHETE_DER) && !es(FIN)) avanzar();
+    }
+
     private Token notaLetra(String mensaje) {
         if (es(NOTA_LETRA) || es(DINAMICA) || es(ERROR_LEXICO)) return avanzar();
-        if (es(NOTA)) {
-            return error("En una lista las notas se escriben con letra (C, D, E, F, G, A, B), no con grados como '"
-                    + actual().lexema() + "'");
-        }
+        if (es(NOTA)) return error(letraNoGrado());
         return errorFaltante(mensaje + ", pero se encontró " + describir(actual()));
     }
 
@@ -513,6 +714,7 @@ public class AnalizadorSintactico {
             registrar("Sobra " + describir(actual()) + " antes de '{'");
             avanzar();
         }
+        if (!es(LLAVE_IZQ) && !es(ERROR_LEXICO) && llavesDeMas > 0) cierresHuerfanos++;
         return esperar(LLAVE_IZQ, mensaje);
     }
 
@@ -534,12 +736,23 @@ public class AnalizadorSintactico {
      * elemento* hasta la '}' (o hasta algo que solo puede ser una sentencia global), con
      * recuperación: un error en un elemento se salta hasta el siguiente elemento.
      */
-    private void leerElementos(List<ElementoMusical> elementos) {
-        while (!es(LLAVE_DER) && !es(FIN) && !pareceSentenciaGlobal()) {
+    private void leerElementos(List<ElementoMusical> elementos, Token abre) {
+        while (!es(LLAVE_DER) && !es(FIN) && !pareceSentenciaGlobal() && !(es(KW_SINO) && llavesDeMas < 0)
+                && !terminaPorSangria(abre)) {
             if (es(LLAVE_IZQ)) {
                 // "{ ... }" suelto (se borró o se escribió mal repetir, transponer o si): se reporta una
                 // vez y se salta entero, con su 'sino'; si no, su '}' cerraría la pista antes de tiempo
-                registrar("Este bloque '{ }' necesita 'repetir', 'transponer' o 'si' antes");
+                // (si antes en la misma línea ya hay un error, ese error es la causa: "@transponer 2 { }")
+                if (llavesDeMas < 0) {
+                    // en el archivo hay una '{' de más: es esta ("{ { 1 2 }")
+                    registrar("Sobra '{' (no tiene su '}')");
+                    llavesDeMas++;
+                    avanzar();
+                    continue;
+                }
+                if (!hayErrorAntesEnLaLinea(actual())) {
+                    registrar("Este bloque '{ }' necesita 'repetir', 'transponer' o 'si' antes");
+                }
                 saltarLlaves();
                 if (es(KW_SINO)) {
                     avanzar();
@@ -554,7 +767,8 @@ public class AnalizadorSintactico {
             }
             int inicio = pos;
             try {
-                elementos.add(elemento());
+                ElementoMusical el = elemento();
+                if (el != null) elementos.add(el);
             } catch (ErrorSintactico e) {
                 if (pos == inicio) avanzar();
                 // un bloque { } o un ( ) que quedó suelto se salta entero, para no leer su contenido aparte
@@ -591,13 +805,34 @@ public class AnalizadorSintactico {
                 && INICIO_ELEMENTO.contains(actual().tipo()) && !pareceSentenciaGlobal()) {
             agregar(new ErrorCompilacion(FASE, previo.linea(), previo.columna() + previo.lexema().length(),
                     "Falta '{' para abrir el bloque, después de '" + previo.lexema() + "'"));
+            if (llavesDeMas > 0) llavesDeMas--;
             abre = previo;
         } else {
             abre = abrirLlave("Se esperaba '{' para abrir el bloque musical");
         }
         List<ElementoMusical> elementos = new ArrayList<>();
-        leerElementos(elementos);
-        esperar(LLAVE_DER, "Falta '}' para cerrar el bloque abierto en la línea " + abre.linea());
+        leerElementos(elementos, abre);
+        if (terminaPorSangria(abre)) {
+            // "repetir vueltas {" sin su '}': la línea de abajo ya regresó a la sangría de 'repetir'.
+            // El error se marca donde terminaba el bloque, no al final del archivo.
+            errorEnElFinalDelAnterior("Falta '}' para cerrar el bloque abierto en la línea " + abre.linea());
+            llavesDeMas++;
+            return new BloqueMusical(elementos, abre.linea(), abre.columna());
+        }
+        if (es(KW_SINO) && llavesDeMas < 0) {
+            // "si x { eco sino { ... }": falta la '}' antes de 'sino'; el bloque se da por cerrado
+            errorEnElFinalDelAnterior("Falta '}' antes de 'sino' para cerrar el bloque abierto en la línea " + abre.linea());
+            llavesDeMas++;
+            return new BloqueMusical(elementos, abre.linea(), abre.columna());
+        }
+        Token cierre = esperar(LLAVE_DER, "Falta '}' para cerrar el bloque abierto en la línea " + abre.linea());
+        if (llavesDeMas > 0 && es(LLAVE_DER) && actual().linea() == cierre.linea()) {
+            // "transponer 2 { coro } }": en el archivo hay una '}' de más y es esta
+            if (cierresHuerfanos > 0) cierresHuerfanos--;   // es la de una '{' que faltaba (ya reportada)
+            else registrar("Sobra '}' (no tiene su '{')");
+            llavesDeMas--;
+            avanzar();
+        }
         return new BloqueMusical(elementos, abre.linea(), abre.columna());
     }
 
@@ -610,7 +845,87 @@ public class AnalizadorSintactico {
         if (t == KW_TITULO || t == KW_TEMPO || t == KW_COMPAS || t == KW_ESCALA || t == TIPO_DATO
                 || t == KW_REPETICION) return true;
         if (t == INSTRUMENTO) return siguiente().tipo() == OP_ASIG;
-        return t == ID && (siguiente().tipo() == INSTRUMENTO || siguiente().tipo() == OP_ASIG);
+        if (t == ID && siguiente().tipo() == INSTRUMENTO) return true;
+        // "coro = ..." dentro de un bloque: es una sentencia global (falta la '}') solo si empieza
+        // la línea y más adelante no hay una '}' que cierre este bloque. Si no, es un error dentro
+        // del bloque ("{ co=ro }", "{ coro= }") y se reporta ahí, sin cerrar el bloque.
+        return t == ID && siguiente().tipo() == OP_ASIG && empiezaLinea() && !hayLlaveQueCierra();
+    }
+
+    /** Cuántos '=' quedan en la línea a partir del token actual ("e=co = ..." tiene dos: ahí 'e' no es el nombre). */
+    private int asignacionesEnLaLinea() {
+        int n = 0, linea = actual().linea();
+        for (int i = pos; i < tokens.size() && tokens.get(i).linea() == linea; i++) if (tokens.get(i).tipo() == OP_ASIG) n++;
+        return n;
+    }
+
+    /** Si el token es una palabra del lenguaje (no un nombre), qué es; si no, null. */
+    private static String palabraDelLenguaje(Token t) {
+        return switch (t.tipo()) {
+            case KW_TITULO, KW_TEMPO, KW_COMPAS, KW_ESCALA, KW_REPETIR, KW_TRANSPONER, KW_SI, KW_SINO,
+                 KW_REPETICION, TIPO_DATO, OP_Y, OP_O, OP_NO -> "una palabra reservada";
+            case BOOLEANO -> "un valor lógico";
+            case INSTRUMENTO -> "un instrumento";
+            case MODO -> "un modo de escala";
+            case TONICA -> "una nota de la escala (tónica)";
+            case NOTA_LETRA -> "una nota con letra";
+            case DINAMICA -> "una dinámica";
+            default -> null;
+        };
+    }
+
+    /**
+     * ¿El bloque abierto por 'abre' ya terminó, a juzgar por la sangría? Solo se usa si en el
+     * archivo falta una '}' y el contenido del bloque sí está sangrado: el token actual empieza
+     * una línea con la misma sangría (o menos) que la línea donde se abrió el bloque.
+     */
+    private boolean terminaPorSangria(Token abre) {
+        if (abre == null || llavesDeMas >= 0 || !empiezaLinea() || es(LLAVE_DER) || es(FIN)) return false;
+        if (actual().linea() <= abre.linea()) return false;
+        int sangriaBloque = sangria(abre.linea());
+        // el contenido debe estar más sangrado que la línea que abre (si todo va pegado a la izquierda, no se sabe)
+        Token primero = null;
+        for (int i = pos - 1; i >= 0 && tokens.get(i).linea() > abre.linea(); i--) primero = tokens.get(i);
+        if (primero == null) {
+            // bloque de una línea ("repetir x3 { 1 2 |"): la música iba en la misma línea de la '{'
+            int i = tokens.indexOf(abre);
+            boolean contenidoEnLaLinea = i >= 0 && i + 1 < tokens.size() && tokens.get(i + 1).linea() == abre.linea();
+            return contenidoEnLaLinea && actual().columna() <= sangriaBloque;
+        }
+        if (sangria(primero.linea()) <= sangriaBloque) return false;
+        return actual().columna() <= sangriaBloque;
+    }
+
+    /** Columna del primer token de la línea. */
+    private int sangria(int linea) {
+        for (Token t : tokens) if (t.linea() == linea) return t.columna();
+        return 1;
+    }
+
+    /** ¿El token actual es el primero de su línea? */
+    private boolean empiezaLinea() {
+        return pos == 0 || tokens.get(pos - 1).linea() < actual().linea();
+    }
+
+    /** ¿Más adelante hay una '}' de más (que cierra el bloque abierto en el que estamos)? */
+    private boolean hayLlaveQueCierra() {
+        int nivel = 0;
+        for (int i = pos; i < tokens.size(); i++) {
+            TipoToken k = tokens.get(i).tipo();
+            if (k == LLAVE_IZQ) nivel++;
+            else if (k == LLAVE_DER && --nivel < -nivelBloques) return true;
+        }
+        return false;
+    }
+
+    /** ¿Ya hay un error (léxico o sintáctico) antes del token dado, en su misma línea? */
+    private boolean hayErrorAntesEnLaLinea(Token t) {
+        for (List<ErrorCompilacion> lista : List.of(errores, erroresLexicos)) {
+            for (ErrorCompilacion e : lista) {
+                if (!e.advertencia() && e.linea() == t.linea() && e.columna() < t.columna()) return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -650,7 +965,7 @@ public class AnalizadorSintactico {
                     Token r = avanzar();
                     veces = new Expresion.Entero(aEntero(r.lexema().substring(1)), r.linea(), r.columna());
                 } else {
-                    veces = expresion();
+                    veces = expresionDeCabecera();
                 }
                 return new ElementoMusical.Repetir(veces, bloqueMusical(true), t.linea(), t.columna());
             }
@@ -661,7 +976,7 @@ public class AnalizadorSintactico {
                     registrarEn(t, "Falta la cantidad de semitonos después de 'transponer' (ej. transponer 2 { ... })");
                     semitonos = new Expresion.Entero(0, t.linea(), t.columna());
                 } else {
-                    semitonos = expresion();
+                    semitonos = expresionDeCabecera();
                 }
                 return new ElementoMusical.Transponer(semitonos, bloqueMusical(true), t.linea(), t.columna());
             }
@@ -676,9 +991,21 @@ public class AnalizadorSintactico {
                 return new ElementoMusical.Referencia(t.lexema(), t.linea(), t.columna());
             }
             case DURACION -> {
+                // "1-_:4": la duración quedó suelta por un error anterior pegado a ella; ese error basta
+                Token previo = tokens.get(Math.max(pos - 1, 0));
+                if (pos > 0 && previo.linea() == t.linea() && previo.columna() + previo.lexema().length() == t.columna()
+                        && hayErrorAntesEnLaLinea(t)) {
+                    avanzar();
+                    return null; // no se agrega nada al bloque
+                }
                 return error("La duración '" + t.lexema() + "' debe ir pegada a una nota, acorde o silencio (ej. 5" + t.lexema() + ")");
             }
             default -> {
+                if (errorReciente()) {
+                    // "rep=etir x5 { }": ya se reportó el '=' hace uno o dos tokens; "x5" es parte del mismo error
+                    avanzar();
+                    return null;
+                }
                 return error("No se esperaba " + describir(t) + " dentro de la música");
             }
         }
@@ -696,7 +1023,8 @@ public class AnalizadorSintactico {
                 ElementoMusical anidado = siMusical();
                 sino = new BloqueMusical(List.of(anidado), tSino.linea(), tSino.columna());
             } else {
-                sino = bloqueMusical();
+                // "sino coro }": si en el archivo sobra una '}', es que falta esta '{'
+                sino = bloqueMusical(llavesDeMas > 0);
             }
         }
         return new ElementoMusical.Si(condicion, entonces, sino, si.linea(), si.columna());
@@ -727,6 +1055,12 @@ public class AnalizadorSintactico {
                     registrar(primera ? "El acorde está vacío" : "Sobra la ',' antes de ']'");
                 } else if (es(COMA)) {
                     registrar("Falta una nota antes de ',' en el acorde");
+                } else if (!es(NOTA) && !es(ERROR_LEXICO) && cierraEnLaLinea(CORCHETE_DER)) {
+                    // "[-1, 3, 5]", "[x3, 5]", "[11, 3]": el elemento no es una nota, pero el acorde
+                    // sí se cierra en esta línea → un solo error y se sigue con el siguiente elemento
+                    registrar("Se esperaba una nota (grado del 1 al 7, ej. 1, 3b, 5#) dentro del acorde, pero se encontró "
+                            + describir(actual()));
+                    saltarElementoDelAcorde();
                 } else {
                     notas.add(esperar(NOTA, "Se esperaba una nota dentro del acorde").lexema());
                 }
@@ -735,6 +1069,12 @@ public class AnalizadorSintactico {
                 if (es(NOTA) && actual().linea() == t.linea()) {
                     registrar("Falta ',' entre las notas del acorde");
                     continue;
+                }
+                if (!es(CORCHETE_DER) && cierraEnLaLinea(CORCHETE_DER)) {
+                    // "[1@, 3]" o "[1 x, 3]": algo sobra después de la nota
+                    registrar("No se esperaba " + describir(actual()) + " dentro del acorde");
+                    saltarElementoDelAcorde();
+                    if (aceptar(COMA)) continue;
                 }
                 break;
             }
@@ -758,7 +1098,7 @@ public class AnalizadorSintactico {
     private Expresion disyuncion() {
         Expresion izq = conjuncion();
         while (es(OP_O)) {
-            Token op = avanzar();
+            Token op = operador();
             izq = new Expresion.Binaria(op.lexema(), izq, conjuncion(), op.linea(), op.columna());
         }
         return izq;
@@ -768,7 +1108,7 @@ public class AnalizadorSintactico {
     private Expresion conjuncion() {
         Expresion izq = negacion();
         while (es(OP_Y)) {
-            Token op = avanzar();
+            Token op = operador();
             izq = new Expresion.Binaria(op.lexema(), izq, negacion(), op.linea(), op.columna());
         }
         return izq;
@@ -777,7 +1117,7 @@ public class AnalizadorSintactico {
     /** negacion → 'no' negacion | comparacion */
     private Expresion negacion() {
         if (es(OP_NO)) {
-            Token op = avanzar();
+            Token op = operador();
             return new Expresion.Unaria(op.lexema(), negacion(), op.linea(), op.columna());
         }
         return comparacion();
@@ -788,7 +1128,7 @@ public class AnalizadorSintactico {
         Expresion izq = suma();
         if (es(OP_IGUAL) || es(OP_DIFERENTE) || es(OP_MENOR) || es(OP_MAYOR)
                 || es(OP_MENOR_IGUAL) || es(OP_MAYOR_IGUAL)) {
-            Token op = avanzar();
+            Token op = operador();
             izq = new Expresion.Binaria(op.lexema(), izq, suma(), op.linea(), op.columna());
         }
         return izq;
@@ -798,7 +1138,7 @@ public class AnalizadorSintactico {
     private Expresion suma() {
         Expresion izq = producto();
         while (es(OP_SUMA) || es(OP_RESTA)) {
-            Token op = avanzar();
+            Token op = operador();
             izq = new Expresion.Binaria(op.lexema(), izq, producto(), op.linea(), op.columna());
         }
         return izq;
@@ -808,16 +1148,30 @@ public class AnalizadorSintactico {
     private Expresion producto() {
         Expresion izq = unario();
         while (es(OP_MULT) || es(OP_DIV)) {
-            Token op = avanzar();
+            Token op = operador();
             izq = new Expresion.Binaria(op.lexema(), izq, unario(), op.linea(), op.columna());
         }
         return izq;
     }
 
+    /**
+     * Consume un operador. Su operando debe empezar en la misma línea: "frase batalla = ataque + golpe-"
+     * al final de la línea es un valor que falta, no una expresión que sigue en la línea de abajo
+     * (si no, la sentencia de abajo se tomaría como el operando y el error saldría ahí).
+     */
+    private Token operador() {
+        Token op = avanzar();
+        if (es(FIN) || actual().linea() > op.linea()) {
+            errorFaltante("Se esperaba un valor (número, texto, verdadero/falso, variable o frase) después de '"
+                    + op.lexema() + "'");
+        }
+        return op;
+    }
+
     /** unario → ( '-' | '+' ) unario | primario */
     private Expresion unario() {
         if (es(OP_RESTA) || es(OP_SUMA)) {
-            Token op = avanzar();
+            Token op = operador();
             return new Expresion.Unaria(op.lexema(), unario(), op.linea(), op.columna());
         }
         return primario();
@@ -866,11 +1220,23 @@ public class AnalizadorSintactico {
             }
             case PAR_IZQ -> {
                 avanzar();
-                Expresion dentro = expresion();
+                boolean antes = enCabecera;
+                enCabecera = false; // dentro de ( ) una '{' sí puede ser una frase
+                Expresion dentro;
+                try {
+                    dentro = expresion();
+                } finally {
+                    enCabecera = antes;
+                }
                 esperar(PAR_DER, "Falta ')' para cerrar el paréntesis");
                 return dentro;
             }
             case LLAVE_IZQ -> {
+                if (enCabecera) {
+                    // "transponer 2 - { coro }": falta el valor; la '{' se deja para el bloque
+                    registrar("Se esperaba un valor (número, variable o verdadero/falso) antes de '{'");
+                    return new Expresion.Entero(0, t.linea(), t.columna());
+                }
                 BloqueMusical musica = bloqueMusical();
                 return new Expresion.Frase(musica, t.linea(), t.columna());
             }
@@ -879,6 +1245,14 @@ public class AnalizadorSintactico {
                         + t.lexema().replace("/", " / "));
             }
             default -> {
+                if (llavesDeMas > 0 && INICIO_ELEMENTO.contains(t.tipo()) && t.tipo() != ID && cierraEnLaMismaLinea()) {
+                    // "frase golpe = [1, 3, 5]:4 0:4 }": la frase perdió su '{'
+                    registrar("Falta '{' para abrir la frase antes de " + describir(t) + " (ej. frase f = { 1 2 3 })");
+                    while (!es(LLAVE_DER)) avanzar();
+                    avanzar();
+                    llavesDeMas--;
+                    return new Expresion.Entero(0, t.linea(), t.columna());
+                }
                 // "tempo = 120 +" al final de la línea: el valor que falta se marca ahí, no en la línea siguiente
                 return errorFaltante("Se esperaba un valor (número, texto, verdadero/falso, variable o frase) pero se encontró "
                         + describir(t));
@@ -893,6 +1267,41 @@ public class AnalizadorSintactico {
     private Expresion.Llamada llamada(Token id) {
         esperar(PAR_IZQ, "Se esperaba '('");
         List<Expresion> args = new ArrayList<>();
+        boolean antes = enCabecera;
+        enCabecera = false; // un argumento sí puede ser una frase: subir({1 2 3}, 2)
+        int abre = pos - 1;
+        try {
+            leerArgumentos(id, args);
+        } catch (ErrorSintactico e) {
+            // "subir(ata=que, 3)": el error ya se reportó. Si la ')' de la llamada está en esta
+            // línea, se salta hasta ella y se sigue; si no, lo que queda daría errores en cascada.
+            int cierre = parentesisQueCierra(abre);
+            if (cierre < 0) throw e;
+            pos = cierre;
+        } finally {
+            enCabecera = antes;
+        }
+        if (!es(PAR_DER) && parentesisQueCierra(abre) > pos) {
+            // "subir(ataque = 3)": sobra algo antes de la ')'
+            registrar("No se esperaba " + describir(actual()) + " en la llamada a '" + id.lexema() + "'");
+            pos = parentesisQueCierra(abre);
+        }
+        esperar(PAR_DER, "Falta ')' para cerrar la llamada a '" + id.lexema() + "'");
+        return new Expresion.Llamada(id.lexema(), args, id.linea(), id.columna());
+    }
+
+    /** Índice de la ')' que cierra el '(' del índice dado, si está en la misma línea; si no, -1. */
+    private int parentesisQueCierra(int abre) {
+        int nivel = 0, linea = tokens.get(abre).linea();
+        for (int i = abre; i < tokens.size() && tokens.get(i).linea() == linea; i++) {
+            TipoToken k = tokens.get(i).tipo();
+            if (k == PAR_IZQ) nivel++;
+            else if (k == PAR_DER && --nivel == 0) return i;
+        }
+        return -1;
+    }
+
+    private void leerArgumentos(Token id, List<Expresion> args) {
         if (!es(PAR_DER)) {
             while (true) {
                 args.add(expresion());
@@ -905,8 +1314,6 @@ public class AnalizadorSintactico {
                 break;
             }
         }
-        esperar(PAR_DER, "Falta ')' para cerrar la llamada a '" + id.lexema() + "'");
-        return new Expresion.Llamada(id.lexema(), args, id.linea(), id.columna());
     }
 
     /** Condición de un 'si'. Si falta (aparece directo el '{'), se reporta y se supone verdadero. */
@@ -915,7 +1322,24 @@ public class AnalizadorSintactico {
             registrarEn(si, "Falta la condición del 'si' (ej. si modoJefe { ... })");
             return new Expresion.Logico(true, si.linea(), si.columna());
         }
-        return expresion();
+        return expresionDeCabecera();
+    }
+
+    /** true mientras se lee la expresión de un repetir, transponer o si (antes de su '{'). */
+    private boolean enCabecera = false;
+
+    /**
+     * Expresión antes de un bloque: "transponer 2 - { coro }". Ahí la '{' es el bloque, no una
+     * frase literal; si no, la expresión se comería el bloque y faltaría la '{' (errores en cascada).
+     */
+    private Expresion expresionDeCabecera() {
+        boolean antes = enCabecera;
+        enCabecera = true;
+        try {
+            return expresion();
+        } finally {
+            enCabecera = antes;
+        }
     }
 
     // ================================================================== utilidades
@@ -969,6 +1393,12 @@ public class AnalizadorSintactico {
         throw new ErrorSintactico();
     }
 
+    /** Registra el error al final del token anterior (lo que falta iba ahí), sin interrumpir. */
+    private void errorEnElFinalDelAnterior(String mensaje) {
+        Token previo = pos > 0 ? tokens.get(pos - 1) : actual();
+        agregar(new ErrorCompilacion(FASE, previo.linea(), previo.columna() + previo.lexema().length(), mensaje));
+    }
+
     /** Registra el error en la posición del token actual sin interrumpir el análisis. */
     private void registrar(String mensaje) {
         Token t = actual();
@@ -980,9 +1410,27 @@ public class AnalizadorSintactico {
         agregar(new ErrorCompilacion(FASE, t.linea(), t.columna(), mensaje));
     }
 
+    /** Posición (índice de token) donde se registró el último error sintáctico. */
+    private int posUltimoError = -10;
+
+    /** ¿Hubo un error en esta misma línea uno o dos tokens antes? */
+    private boolean errorReciente() {
+        return pos - posUltimoError <= 2 && pos > 0 && posUltimoError >= 0
+                && tokens.get(Math.min(posUltimoError, tokens.size() - 1)).linea() == actual().linea();
+    }
+
     /** Agrega el error, salvo que sea consecuencia de un error léxico. */
     private void agregar(ErrorCompilacion e) {
-        if (!causadoPorErrorLexico()) errores.add(e);
+        if (causadoPorErrorLexico()) return;
+        // Una comilla sin pareja voltea toda la línea (texto ↔ código): ese error léxico basta
+        for (ErrorCompilacion x : erroresLexicos) if (x.linea() == e.linea() && CaracteresInvalidos.esDeComilla(x)) return;
+        // Dos errores en el mismo lugar son el mismo problema visto dos veces: basta el primero
+        if (!errores.isEmpty()) {
+            ErrorCompilacion ultimo = errores.get(errores.size() - 1);
+            if (ultimo.linea() == e.linea() && ultimo.columna() == e.columna()) return;
+        }
+        errores.add(e);
+        posUltimoError = pos;
     }
 
     /**
@@ -995,6 +1443,23 @@ public class AnalizadorSintactico {
         Token t = actual();
         Token previo = pos > 0 ? tokens.get(pos - 1) : null;
         if (t.tipo() == ERROR_LEXICO || (previo != null && previo.tipo() == ERROR_LEXICO)) return true;
+        // "x !-= y": un carácter inválido pegado al inicio de los tokens pegados que terminan en el actual
+        Token inicioPegado = t;
+        for (int i = pos; i > 0; i--) {
+            Token p = tokens.get(i - 1);
+            if (p.linea() != inicioPegado.linea() || p.columna() + p.lexema().length() != inicioPegado.columna()) break;
+            inicioPegado = p;
+        }
+        for (ErrorCompilacion e : erroresLexicos) {
+            if (e.mensaje().startsWith(CaracteresInvalidos.NO_RECONOCIDO) && e.linea() == inicioPegado.linea()
+                    && e.columna() + 1 == inicioPegado.columna() && t.tipo() != FIN) return true;
+        }
+        // "1=^:4", "C-#5": el error léxico va pegado justo después del token actual; el problema
+        // de este token es parte de ese mismo error (se escribió un carácter de más)
+        int finActual = t.columna() + t.lexema().length();
+        for (ErrorCompilacion e : erroresLexicos) {
+            if (!e.advertencia() && e.linea() == t.linea() && e.columna() == finActual && t.tipo() != FIN) return true;
+        }
         for (ErrorCompilacion e : erroresLexicos) {
             boolean despuesDelPrevio = previo == null || comparar(e.linea(), e.columna(), previo.linea(), previo.columna()) > 0;
             boolean antesDelActual = t.tipo() == FIN || comparar(e.linea(), e.columna(), t.linea(), t.columna()) <= 0;

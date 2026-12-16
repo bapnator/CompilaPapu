@@ -1,6 +1,7 @@
 package com.compilapapu.generador;
 
 import com.compilapapu.lexico.AnalizadorLexico;
+import com.compilapapu.lexico.CaracteresInvalidos;
 
 import java.util.List;
 
@@ -45,6 +46,9 @@ public final class EspecificacionRitmo {
                         ? "Duración no válida: falta la figura después de ':' (usa 1, 2, 4, 8 o 16)"
                         : "Duración no válida '" + lex + "' (usa 1, 2, 4, 8 o 16)"),
                 Regla.error("ERROR_PEGADO", ":[0-9]+\\.?" + INICIO_PEGADO + PEGADO, AnalizadorLexico::malFormado),
+                // ":a16": algo pegado a ':' en lugar de la figura → una sola duración mal escrita
+                Regla.error("ERROR_DURACION", ":" + INICIO_PEGADO + PEGADO,
+                        lex -> "Duración no válida '" + lex + "' (usa 1, 2, 4, 8 o 16)"),
 
                 Regla.token(CIFRA_COMPAS, "[1-9][0-9]*/" + FIGURAS).verificando(EspecificacionRitmo::numeradorGrande),
                 Regla.error("ERROR_COMPAS", "[0-9]+/[0-9]+", lex -> lex.startsWith("0")
@@ -92,7 +96,7 @@ public final class EspecificacionRitmo {
                 Regla.token(OP_IGUAL, "=="),
                 Regla.token(OP_ASIG, "="),
                 Regla.token(OP_DIFERENTE, "!="),
-                Regla.error("ERROR_EXCLAMACION", "!", lex -> "Carácter no reconocido '!' (¿quisiste escribir '!='?)"),
+                Regla.error("ERROR_EXCLAMACION", "!", lex -> CaracteresInvalidos.noReconocido('!')),
                 Regla.token(OP_MENOR_IGUAL, "<="),
                 Regla.token(OP_MAYOR_IGUAL, ">="),
                 Regla.token(OP_MENOR, "<"),
