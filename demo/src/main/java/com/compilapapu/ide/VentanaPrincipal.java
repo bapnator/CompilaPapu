@@ -8,6 +8,7 @@ import com.compilapapu.gramatica.AnalisisLL1;
 import com.compilapapu.gramatica.AnalizadorPredictivo;
 import com.compilapapu.gramatica.GramaticaRitmo;
 import com.compilapapu.lexico.AnalizadorLexico;
+import com.compilapapu.lexico.TipoToken;
 import com.compilapapu.lexico.Token;
 import com.compilapapu.sintactico.AnalizadorSintactico;
 import com.compilapapu.sintactico.TablaSimbolos;
@@ -38,6 +39,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -472,38 +474,58 @@ public class VentanaPrincipal extends JFrame {
             tokens = lexico.getTokens();
             listaLexicos = lexico.getErrores();
         }
-        for (Token t : tokens) {
+        // Tabla de tokens: sin comentarios y ordenada por código (primero las palabras reservadas 1xx,
+        // luego elementos musicales 2xx, literales 3xx, identificadores 4xx, operadores 5xx y
+        // delimitadores 6xx). Con el mismo código quedan en el orden del programa (el orden es estable).
+        // Es solo para mostrar: el sintáctico recibe la lista original, en el orden del programa.
+        List<Token> paraMostrar = new ArrayList<>();
+        for (Token t : tokens) if (t.tipo() != TipoToken.COMENTARIO) paraMostrar.add(t);
+        paraMostrar.sort(Comparator.comparingInt(t -> t.tipo().codigo()));
+        for (Token t : paraMostrar) {
             salida.agregarToken(t);
         }
-        int erroresLexicos = reportar(listaLexicos, todos);
-        salida.log("1. Léxico:     " + tokens.size() + " tokens, " + erroresLexicos + " error(es).");
+        salida.contarEnCatalogo(tokens);
 
         // ---- Fase 2: análisis sintáctico
         AnalizadorSintactico sintactico = new AnalizadorSintactico(tokens, listaLexicos);
         Programa programa = sintactico.analizar();
-        int erroresSintacticos = reportar(sintactico.getErrores(), todos);
-        salida.mostrarArbol(programa, erroresSintacticos > 0);
+        // Todos los errores juntos (léxicos y sintácticos), en el orden del programa, contados por la
+        // fase que dice cada error.
+        todos.addAll(listaLexicos);
+        todos.addAll(sintactico.getErrores());
+        todos.sort(Comparator.comparingInt(ErrorCompilacion::linea).thenComparingInt(ErrorCompilacion::columna));
+        int erroresLexicos = contar(todos, "Léxico"), erroresSintacticos = contar(todos, "Sintáctico");
+        int comentarios = tokens.size() - paraMostrar.size();
+        salida.log("1. Léxico:     " + paraMostrar.size() + " tokens" + (comentarios > 0 ? " (y " + comentarios
+                + " comentario(s), que no se muestran)" : "") + ", " + erroresLexicos + " error(es).");
+        boolean arbolIncompleto = sintactico.getErrores().stream().anyMatch(e -> !e.advertencia());
+        salida.mostrarArbol(programa, arbolIncompleto);
         if (predictivo == null) predictivo = new AnalizadorPredictivo(new AnalisisLL1(GramaticaRitmo.gramatica()));
         salida.mostrarDerivacion(predictivo.analizar(tokens, listaLexicos), GramaticaRitmo.gramatica());
         salida.log("2. Sintáctico: " + programa.sentencias().size() + " sentencias, " + erroresSintacticos + " error(es).");
+        reportar(todos);
 
-        // ---- Tabla de símbolos: identificadores del léxico + lo que el sintáctico sabe de ellos
+        // ---- Tabla de símbolos: todos los símbolos del programa (sin comentarios) + lo que el sintáctico sabe de los nombres
         TablaSimbolos tabla = TablaSimbolos.construir(programa, tokens);
         for (TablaSimbolos.Simbolo s : tabla.simbolos()) salida.agregarSimbolo(s);
-        salida.log("   Tabla de símbolos: " + tabla.simbolos().size() + " identificador(es).");
+        salida.log("   Tabla de símbolos: " + tabla.simbolos().size() + " símbolo(s), " + tabla.identificadores()
+                + " de ellos identificador(es).");
         terminar(ed, todos, tokens, erroresLexicos + erroresSintacticos);
     }
 
-    /** Muestra los errores en la tabla y la consola. Devuelve cuántos son errores (sin contar advertencias). */
-    private int reportar(List<ErrorCompilacion> lista, List<ErrorCompilacion> todos) {
-        int errores = 0;
-        for (ErrorCompilacion e : lista) {
-            todos.add(e);
+    /** Muestra todos los errores y advertencias en la tabla y la consola. */
+    private void reportar(List<ErrorCompilacion> todos) {
+        for (ErrorCompilacion e : todos) {
             salida.agregarError(e);
             salida.log("  " + e);
-            if (!e.advertencia()) errores++;
         }
-        return errores;
+    }
+
+    /** Cuántos errores (sin contar advertencias) son de la fase dada. */
+    private static int contar(List<ErrorCompilacion> lista, String fase) {
+        int n = 0;
+        for (ErrorCompilacion e : lista) if (!e.advertencia() && e.fase().equals(fase)) n++;
+        return n;
     }
 
     /** Subraya los errores en el editor y muestra la pestaña de errores, o la consola con el resumen. */

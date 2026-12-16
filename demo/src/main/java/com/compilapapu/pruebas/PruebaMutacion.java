@@ -34,7 +34,7 @@ import java.util.concurrent.TimeoutException;
  *
  * Algunas versiones siguen siendo programas válidos (borrar ":4" deja una nota que hereda la
  * duración; "vueltas" → "vuelta" es otro nombre): esas no tienen error que detectar y se cuentan
- * aparte, con cuántas de ellas reciben al menos una advertencia ("tmpo = 140": ¿quisiste 'tempo'?).
+ * aparte, con cuántas de ellas reciben al menos una advertencia ("fase" sin declarar, parecida a "fse").
  *
  * Uso (desde la raíz del repositorio):
  *   java -cp demo/target/classes com.compilapapu.pruebas.PruebaMutacion [--letras] [-v] [archivos.ritmo...]
@@ -200,7 +200,12 @@ public final class PruebaMutacion {
         sintactico.analizar();
         List<ErrorCompilacion> errores = new ArrayList<>(), avisos = new ArrayList<>();
         for (List<ErrorCompilacion> lista : List.of(lexico.getErrores(), sintactico.getErrores())) {
-            for (ErrorCompilacion e : lista) (e.advertencia() ? avisos : errores).add(e);
+            for (ErrorCompilacion e : lista) {
+                // Las líneas de un bloque inválido por el error de su encabezado son parte de ese
+                // error (se marcan a propósito, como en Java): no cuentan como errores en cascada
+                if (e.deBloque()) continue;
+                (e.advertencia() ? avisos : errores).add(e);
+            }
         }
         return new Resultado(errores, avisos);
     }

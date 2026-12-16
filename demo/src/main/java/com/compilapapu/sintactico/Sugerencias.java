@@ -60,21 +60,27 @@ final class Sugerencias {
         int revisados = 0;
         for (int k = 0; k < resultado.size() && revisados < MAX_ERRORES; k++) {
             ErrorCompilacion e = resultado.get(k);
-            if (e.advertencia() || !lineasConSugerencia.add(e.linea())) continue;
+            // Los que ya traen sugerencia ("cuadrad" en "bajo_1 trianguldds cuadrad {") no se revisan
+            if (e.advertencia() || e.mensaje().contains("¿quisiste") || !lineasConSugerencia.add(e.linea())) continue;
             revisados++;
             Arreglo a = buscar(entrada, erroresLexicos, e, base);
             if (a == null) continue;
-            if (a.culpable().columna() == e.columna()) {
-                resultado.set(k, new ErrorCompilacion(e.fase(), e.linea(), e.columna(), e.mensaje() + " " + a.pregunta()));
-            } else {
-                // El error se notó más adelante ("scala = do mayor" → en 'do'), pero el culpable es
-                // la palabra mal escrita: el error se marca en ella, con el mensaje original como detalle
-                String original = Character.toLowerCase(e.mensaje().charAt(0)) + e.mensaje().substring(1);
-                resultado.set(k, new ErrorCompilacion(e.fase(), e.linea(), a.culpable().columna(),
-                        "'" + a.escrito() + "' no es una palabra del lenguaje " + a.pregunta() + "; por eso: " + original));
-            }
+            // Una palabra del lenguaje mal escrita ("text", "scala", "repetr", "repet icion") es un
+            // ID válido para el léxico (cumple [a-zA-Z_][a-zA-Z0-9_]*); lo que falla es la SINTAXIS:
+            // un ID donde la gramática no lo acepta. El error se queda en la fase sintáctica, se marca
+            // en la palabra mal escrita (a veces el parser falla más adelante: "scala = do mayor"
+            // falla en 'do') y conserva lo que esperaba el parser.
+            String original = Character.toLowerCase(e.mensaje().charAt(0)) + e.mensaje().substring(1);
+            resultado.set(k, palabraMalEscrita(e.linea(), a.culpable().columna(), a.escrito(),
+                    a.pregunta() + "; por eso: " + original));
         }
         return resultado;
+    }
+
+    /** Error sintáctico de una palabra del lenguaje mal escrita (el léxico la aceptó como nombre). */
+    private static ErrorCompilacion palabraMalEscrita(int linea, int columna, String escrito, String detalle) {
+        return new ErrorCompilacion("Sintáctico", linea, columna,
+                "'" + escrito + "' no es una palabra del lenguaje " + detalle);
     }
 
     /** La palabra mal escrita, cómo se escribió y la pregunta "(¿quisiste escribir ...?)". */
@@ -129,13 +135,16 @@ final class Sugerencias {
         return true;
     }
 
-    // ================================================================== advertencias
+    // ================================================================== nombres sospechosos
 
     /**
      * Nombres usados que no se declararon y están a una letra de una palabra del lenguaje:
-     * "si faso { }", "eco = invertr(motivo)". El programa es válido, pero seguro es un error de dedo.
+     * "tmpo = 140", "si faso { }", "eco = invertr(motivo)". Como nombres serían válidos, pero
+     * son palabras del lenguaje mal escritas: se reportan como errores sintácticos. Las demás
+     * sospechas (un nombre parecido a otro declarado, una función que no existe y no se parece
+     * a ninguna) quedan como advertencias.
      */
-    static List<ErrorCompilacion> advertencias(List<Token> entrada) {
+    static List<ErrorCompilacion> nombresSospechosos(List<Token> entrada) {
         // Declarados: "entero n", "frase coro" y los nombres de pista ("melodia piano {").
         // Una asignación ("tmpo = 140") no declara: así "tmpo" sí se revisa.
         Map<String, Token> declarados = new HashMap<>();
@@ -146,14 +155,21 @@ final class Sugerencias {
             TipoToken despues = i + 1 < entrada.size() ? entrada.get(i + 1).tipo() : null;
             if (antes == TipoToken.TIPO_DATO || despues == TipoToken.INSTRUMENTO) declarados.putIfAbsent(t.lexema(), t);
         }
+        // Cuántas veces sale cada nombre: uno que se usa en varios lugares ("fase" en tres
+        // sentencias) es una variable de verdad, aunque su declaración esté rota o falte; una
+        // palabra del lenguaje mal escrita sale una sola vez ("tmpo = 140").
+        Map<String, Integer> usos = new HashMap<>();
+        for (Token t : entrada) if (t.tipo() == TipoToken.ID) usos.merge(t.lexema(), 1, Integer::sum);
         List<ErrorCompilacion> avisos = new ArrayList<>();
         for (int i = 0; i < entrada.size(); i++) {
             Token t = entrada.get(i);
             if (t.tipo() != TipoToken.ID || declarados.containsKey(t.lexema()) || t.lexema().length() < 3) continue;
             boolean llamada = i + 1 < entrada.size() && entrada.get(i + 1).tipo() == TipoToken.PAR_IZQ;
             String parecida = null;
-            for (String w : VOCABULARIO) {
-                if (w.length() >= 4 && distancia(t.lexema(), w) == 1) { parecida = w; break; }
+            if (llamada || usos.get(t.lexema()) == 1) {
+                for (String w : VOCABULARIO) {
+                    if (w.length() >= 4 && distancia(t.lexema(), w) == 1) { parecida = w; break; }
+                }
             }
             if (parecida != null && !llamada) {
                 // "fase" sin declarar, pero sí se declaró "fse": la culpable es esa declaración, no "frase"
@@ -168,13 +184,16 @@ final class Sugerencias {
                 if (parecida == null) continue;
             }
             if (llamada && !TablaSimbolos.FUNCIONES.contains(t.lexema())) {
-                avisos.add(new ErrorCompilacion("Sintáctico", t.linea(), t.columna(), "'" + t.lexema()
-                        + "' no es una función predefinida (invertir, subir, bajar, longitud)"
-                        + (parecida != null ? "; ¿quisiste escribir '" + parecida + "'?" : ""), true));
+                if (parecida != null) {
+                    avisos.add(palabraMalEscrita(t.linea(), t.columna(), t.lexema(),
+                            "(¿quisiste escribir '" + parecida + "'?); las funciones predefinidas son invertir, subir, bajar y longitud"));
+                } else {
+                    avisos.add(new ErrorCompilacion("Sintáctico", t.linea(), t.columna(), "'" + t.lexema()
+                            + "' no es una función predefinida (invertir, subir, bajar, longitud)", true));
+                }
             } else if (parecida != null) {
-                avisos.add(new ErrorCompilacion("Sintáctico", t.linea(), t.columna(), "'" + t.lexema()
-                        + "' no se declaró y se parece a '" + parecida + "': ¿quisiste escribir '" + parecida
-                        + "'? (así como está, se toma como un nombre)", true));
+                avisos.add(palabraMalEscrita(t.linea(), t.columna(), t.lexema(),
+                        "(¿quisiste escribir '" + parecida + "'?)"));
             }
         }
         return avisos;

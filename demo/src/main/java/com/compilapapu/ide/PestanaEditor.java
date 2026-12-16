@@ -178,16 +178,39 @@ public class PestanaEditor extends JPanel {
         if (texto.isEmpty()) return;
         for (ErrorCompilacion e : errores) {
             try {
-                int[] r = rango(e, texto, largos);
-                Object etiqueta = area.getHighlighter().addHighlight(r[0], r[1],
-                        e.advertencia() ? PINCEL_ADVERTENCIA : PINCEL_ERROR);
-                marcas.add(new Marca(area.getDocument().createPosition(r[0]),
-                        area.getDocument().createPosition(r[1]), e, etiqueta));
+                List<int[]> pedazos = new ArrayList<>();
+                pedazos.add(rango(e, texto, largos));
+                // El pedazo de código que el error deja inválido (un bloque { } completo, un acorde
+                // sin cerrar...): se subraya línea por línea, sin la sangría
+                if (e.tramo() != null) pedazos.addAll(lineasDelTramo(e.tramo(), texto));
+                for (int[] r : pedazos) {
+                    Object etiqueta = area.getHighlighter().addHighlight(r[0], r[1],
+                            e.advertencia() ? PINCEL_ADVERTENCIA : PINCEL_ERROR);
+                    marcas.add(new Marca(area.getDocument().createPosition(r[0]),
+                            area.getDocument().createPosition(r[1]), e, etiqueta));
+                }
             } catch (BadLocationException ignorada) {
                 // posición fuera del texto: el error sigue apareciendo en la tabla
             }
         }
         numeros.repaint();
+    }
+
+    /** Las partes [inicio, fin) de cada línea del tramo, sin los espacios de los extremos. */
+    private List<int[]> lineasDelTramo(ErrorCompilacion.Tramo t, String texto) throws BadLocationException {
+        List<int[]> partes = new ArrayList<>();
+        for (int l = t.linea(); l <= t.lineaFin() && l - 1 < area.getLineCount(); l++) {
+            if (l < 1) continue;
+            int inicioLinea = area.getLineStartOffset(l - 1);
+            int finLinea = area.getLineEndOffset(l - 1);
+            if (finLinea > inicioLinea && texto.charAt(finLinea - 1) == '\n') finLinea--;
+            int a = l == t.linea() ? Math.min(inicioLinea + t.columna() - 1, finLinea) : inicioLinea;
+            int b = l == t.lineaFin() ? Math.min(inicioLinea + t.columnaFin() - 1, finLinea) : finLinea;
+            while (a < b && Character.isWhitespace(texto.charAt(a))) a++;
+            while (b > a && Character.isWhitespace(texto.charAt(b - 1))) b--;
+            if (a < b) partes.add(new int[]{a, b});
+        }
+        return partes;
     }
 
     /** Quita todos los subrayados de error. */
@@ -245,8 +268,10 @@ public class PestanaEditor extends JPanel {
         if (marcas.isEmpty()) return null;
         int pos = area.viewToModel2D(e.getPoint());
         StringBuilder sb = new StringBuilder();
+        // Un error puede tener varios subrayados encimados (su lugar y su bloque): se muestra una vez
+        java.util.Set<ErrorCompilacion> mostrados = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         for (Marca m : marcas) {
-            if (pos >= m.inicio().getOffset() && pos <= m.fin().getOffset()) {
+            if (pos >= m.inicio().getOffset() && pos <= m.fin().getOffset() && mostrados.add(m.error())) {
                 if (sb.length() > 0) sb.append("<br>");
                 ErrorCompilacion err = m.error();
                 String color = err.advertencia() ? "#B26A00" : "#C62828";

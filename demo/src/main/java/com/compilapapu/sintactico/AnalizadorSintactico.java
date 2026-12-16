@@ -11,7 +11,10 @@ import com.compilapapu.lexico.TipoToken;
 import com.compilapapu.lexico.Token;
 
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import static com.compilapapu.lexico.TipoToken.*;
@@ -144,15 +147,29 @@ public class AnalizadorSintactico {
             if (s != null) sentencias.add(s);
         }
         if (conSugerencias) {
-            // "¿quisiste escribir 'escala'?" (solo si se comprobó que con eso se quita el error)
+            // Palabras del lenguaje mal escritas que rompieron la sintaxis ("text autor = ...",
+            // "scala = do mayor"): el error se marca en la palabra, con "¿quisiste escribir...?"
+            // (solo si se comprobó que con eso se quita el error)
             List<ErrorCompilacion> conSugerencia = Sugerencias.sugerir(entrada, erroresLexicos, errores);
             errores.clear();
             errores.addAll(conSugerencia);
-            // Advertencias: nombres no declarados que se parecen a una palabra del lenguaje ("faso").
-            // Solo si no hay errores: con errores, una declaración rota haría saltar avisos falsos.
-            if (errores.isEmpty() && erroresLexicos.stream().noneMatch(e -> !e.advertencia())) {
-                errores.addAll(Sugerencias.advertencias(entrada));
+            // Palabras mal escritas que NO rompen la sintaxis ("tmpo = 140", "si faso { }"): se
+            // buscan siempre, aunque haya otros errores, para reportarlos todos de una vez. En una
+            // línea que ya tiene un error solo se revisan las palabras que van DESPUÉS del último
+            // error: las de antes pueden ser la causa de ese error (sería el mismo problema dos
+            // veces), pero las de después el sintáctico se las saltó al recuperarse y nadie las revisó.
+            Map<Integer, Integer> ultimoErrorDeLinea = new HashMap<>();
+            for (ErrorCompilacion e : errores) if (!e.advertencia()) ultimoErrorDeLinea.merge(e.linea(), e.columna(), Math::max);
+            for (ErrorCompilacion e : erroresLexicos) if (!e.advertencia()) ultimoErrorDeLinea.merge(e.linea(), e.columna(), Math::max);
+            for (ErrorCompilacion e : Sugerencias.nombresSospechosos(entrada)) {
+                Integer ultimo = ultimoErrorDeLinea.get(e.linea());
+                if (ultimo == null || e.columna() > ultimo) errores.add(e);
             }
+            // Un error en el encabezado de un bloque ("repetr vueltas {") deja inválido todo el
+            // bloque: cada una de sus líneas se reporta y se marca, como en Java
+            List<ErrorCompilacion> conBloques = BloquesConError.marcar(entrada, errores, erroresLexicos);
+            errores.clear();
+            errores.addAll(conBloques);
         }
         return new Programa(sentencias, 1, 1);
     }
@@ -344,6 +361,13 @@ public class AnalizadorSintactico {
                     BloqueMusical cuerpo = bloqueMusical(true);
                     return new Sentencia.Pista(t.lexema(), instrumento.lexema(), cuerpo, t.linea(), t.columna());
                 }
+                // "acompanamiento pi@no {": el instrumento tiene un error léxico (ya reportado). Se
+                // analiza el bloque de la pista igual, para encontrar los errores de adentro.
+                if (es(ERROR_LEXICO) && siguiente().tipo() == LLAVE_IZQ && siguiente().linea() == t.linea()) {
+                    avanzar();
+                    bloqueMusical();
+                    return null;
+                }
                 // "melodia cuadrad { ... }" o "melodia { ... }": es una pista con el instrumento mal
                 // escrito o sin instrumento. Se reporta UN error y se analiza el bloque como pista;
                 // si no, todo lo de adentro se leería como sentencias sueltas (errores en cascada).
@@ -354,6 +378,27 @@ public class AnalizadorSintactico {
                     registrarEn(t, "Se esperaba 'repeticion' antes de '{', pero se encontró '" + t.lexema() + " "
                             + malo.lexema() + "'");
                     return restoBucle(t);
+                }
+                // "bajo_1 trianguldds cuadrad {": dos palabras donde va el instrumento. Si una se
+                // parece a un instrumento, es el instrumento mal escrito y la otra es la que sobra:
+                // son dos errores distintos y se reportan los dos.
+                if (es(ID) && siguiente().tipo() == ID && adelante(2).tipo() == LLAVE_IZQ
+                        && actual().linea() == t.linea() && siguiente().linea() == t.linea()) {
+                    Token a = avanzar(), b = avanzar();
+                    String comoA = instrumentoParecido(a.lexema()), comoB = instrumentoParecido(b.lexema());
+                    if (comoB != null) {
+                        registrarEn(a, "No se esperaba '" + a.lexema() + "' entre el nombre de la pista '" + t.lexema()
+                                + "' y su instrumento");
+                        instrumentoMalEscrito(b, comoB);
+                    } else if (comoA != null) {
+                        instrumentoMalEscrito(a, comoA);
+                        registrarEn(b, "No se esperaba '" + b.lexema() + "' entre el instrumento '" + a.lexema() + "' y '{'");
+                    } else {
+                        registrarEn(a, "'" + a.lexema() + " " + b.lexema() + "' no es un instrumento. La pista '" + t.lexema()
+                                + "' necesita uno de estos: " + INSTRUMENTOS);
+                    }
+                    bloqueMusical();
+                    return null;
                 }
                 if (es(ID) && siguiente().tipo() == LLAVE_IZQ && actual().linea() == t.linea()) {
                     Token malo = avanzar();
@@ -374,6 +419,30 @@ public class AnalizadorSintactico {
                     return null;
                 }
                 return error("Después de '" + t.lexema() + "' se esperaba '=' (asignación) o un instrumento (pista)");
+            }
+            case ERROR_LEXICO -> {
+                // "acompa@namiento piao {": el nombre de la pista tiene un error léxico (ya reportado).
+                // Ese lexema ocupa el lugar del nombre: se toma como tal y se analiza la pista. Si no,
+                // la recuperación se saltaría el bloque entero y los errores de adentro ("[13, 3, 5]",
+                // una '}' que falta) solo saldrían después de corregir el nombre.
+                Token sigue = siguiente();
+                if (sigue.linea() == t.linea() && (sigue.tipo() == INSTRUMENTO || sigue.tipo() == ID)
+                        && adelante(2).tipo() == LLAVE_IZQ && adelante(2).linea() == t.linea()) {
+                    avanzar();
+                    Token instrumento = avanzar();
+                    if (instrumento.tipo() == ID) {
+                        String como = instrumentoParecido(instrumento.lexema());
+                        if (como != null) {
+                            instrumentoMalEscrito(instrumento, como);
+                        } else {
+                            registrarEn(instrumento, "'" + instrumento.lexema() + "' no es un instrumento. La pista"
+                                    + " necesita uno de estos: " + INSTRUMENTOS);
+                        }
+                    }
+                    bloqueMusical();
+                    return null;
+                }
+                return error("Sentencia no válida: no se esperaba " + describir(t));
             }
             case KW_SI -> {
                 return siGlobal();
@@ -1403,6 +1472,22 @@ public class AnalizadorSintactico {
     private void registrar(String mensaje) {
         Token t = actual();
         agregar(new ErrorCompilacion(FASE, t.linea(), t.columna(), mensaje));
+    }
+
+    /** Lista de instrumentos, para reconocer uno mal escrito. */
+    private static final List<String> NOMBRES_INSTRUMENTO =
+            List.of("piano", "guitarra", "bajo", "sintetizador", "cuadrada", "triangular", "sierra", "ruido");
+
+    /** El instrumento que está a una letra de la palabra ("cuadrad" → "cuadrada"), o null. */
+    private static String instrumentoParecido(String palabra) {
+        for (String i : NOMBRES_INSTRUMENTO) if (Sugerencias.distancia(palabra, i) == 1) return i;
+        return null;
+    }
+
+    /** Un instrumento mal escrito: el léxico lo aceptó como nombre, pero ahí va un instrumento. */
+    private void instrumentoMalEscrito(Token t, String instrumento) {
+        agregar(new ErrorCompilacion(FASE, t.linea(), t.columna(), "'" + t.lexema()
+                + "' no es una palabra del lenguaje (¿quisiste escribir '" + instrumento + "'?)"));
     }
 
     /** Registra el error en la posición de un token dado, sin interrumpir el análisis. */

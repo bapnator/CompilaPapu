@@ -90,6 +90,8 @@ public final class EspecificacionRitmo {
                 Regla.token(NOTA_LETRA, "[A-Ga-g](#|b)?[0-8]?"),
                 // antes de ID: "C9" o "Bb12" parecen notas, pero la octava no es de 0 a 8
                 Regla.error("ERROR_OCTAVA", "[A-Ga-g](#|b)?(9|[0-9][0-9]+)", AnalizadorLexico::octavaFuera),
+                // antes de ID: "fff", "fffffffff" son dinámicas mal escritas, no nombres
+                Regla.error("ERROR_DINAMICA", "[pmf][pmf][pmf]+", AnalizadorLexico::dinamicaNoValida),
                 Regla.token(ID, "[a-zA-Z_][a-zA-Z0-9_]*"),
 
                 // ---- operadores

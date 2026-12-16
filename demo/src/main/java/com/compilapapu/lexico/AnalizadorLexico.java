@@ -288,6 +288,8 @@ public class AnalizadorLexico {
             error(octavaFuera(palabra));
         } else if (esNotaLetra(palabra)) {
             agregar(TipoToken.NOTA_LETRA);
+        } else if (esDinamicaFuera(palabra)) {
+            error(dinamicaNoValida(palabra));
         } else {
             agregar(TipoToken.ID);
         }
@@ -352,6 +354,16 @@ public class AnalizadorLexico {
         return octava.length() > 1 || octava.equals("9");
     }
 
+    /**
+     * [pmf]{3,} que no es una dinámica: "fff", "ppp", "fffffffff", "mpp". Solo con las letras de
+     * las dinámicas y de 3 o más: es una dinámica mal escrita, no un nombre (si no, "fffffffff"
+     * se tomaría como el nombre de una frase y no habría ningún error). Las de 1 o 2 letras
+     * ("m", "pm") siguen siendo nombres válidos.
+     */
+    public static boolean esDinamicaFuera(String palabra) {
+        return palabra.length() >= 3 && palabra.matches("[pmf]+");
+    }
+
     private static boolean esLetraDeNota(char c) {
         return (c >= 'A' && c <= 'G') || (c >= 'a' && c <= 'g');
     }
@@ -376,6 +388,10 @@ public class AnalizadorLexico {
             return "Nota mal formada '" + lex + "': lleva a lo más una alteración (# o b) y luego solo ^ o solo _ (ej. 1#^ o 5b_)";
         }
         return "Lexema mal formado '" + lex + "': un número, nota o duración no puede ir pegado a letras ni a otros símbolos; sepáralos con un espacio";
+    }
+
+    public static String dinamicaNoValida(String lex) {
+        return "Dinámica no válida '" + lex + "' (usa pp, p, mp, mf, f o ff)";
     }
 
     public static String octavaFuera(String lex) {

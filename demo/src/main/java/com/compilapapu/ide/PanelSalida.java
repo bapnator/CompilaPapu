@@ -4,9 +4,14 @@ import com.compilapapu.ast.Programa;
 import com.compilapapu.gramatica.AnalizadorPredictivo;
 import com.compilapapu.gramatica.Gramatica;
 import com.compilapapu.errores.ErrorCompilacion;
+import com.compilapapu.lexico.CatalogoTokens;
+import com.compilapapu.lexico.TipoToken;
 import com.compilapapu.lexico.Token;
 import com.compilapapu.sintactico.TablaSimbolos;
 
+import javax.swing.BorderFactory;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
@@ -14,20 +19,23 @@ import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
+import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 /**
  * Panel inferior con los resultados de cada fase:
- * Tokens (léxico), Tabla de símbolos (léxico + sintáctico), Árbol de derivación y
- * Árbol abstracto (sintáctico), Errores y Consola.
+ * Tokens (léxico), Catálogo de tokens (todos los tipos de token del lenguaje), Tabla de
+ * símbolos (léxico + sintáctico), Árbol abstracto (sintáctico), Errores y Consola.
  */
 public class PanelSalida extends JTabbedPane {
 
@@ -36,8 +44,11 @@ public class PanelSalida extends JTabbedPane {
 
     private final DefaultTableModel modeloTokens =
             modeloNoEditable("#", "Lexema", "Token", "Código", "Categoría", "Línea", "Columna");
+    private final DefaultTableModel modeloCatalogo = modeloNoEditable("Código", "Token", "Categoría",
+            "Patrón (expresión regular)", "Ejemplos", "Descripción", "En el programa");
     private final DefaultTableModel modeloSimbolos =
-            modeloNoEditable("#", "Nombre", "Categoría", "Tipo", "Declarado en", "Aparece en las líneas");
+            modeloNoEditable("#", "Símbolo", "Token", "Código", "Categoría", "Tipo / valor", "Declarado en",
+                    "Aparece en las líneas", "Veces");
     private final DefaultTableModel modeloErrores =
             modeloNoEditable("Tipo", "Fase", "Línea", "Columna", "Descripción");
 
@@ -57,6 +68,7 @@ public class PanelSalida extends JTabbedPane {
     private final JTextArea consola = new JTextArea();
 
     private final JScrollPane panelTokens;
+    private final JPanel panelCatalogo = new JPanel(new BorderLayout());
     private final JScrollPane panelSimbolos;
     private final JScrollPane panelErrores;
     private final JScrollPane panelConsola;
@@ -74,9 +86,31 @@ public class PanelSalida extends JTabbedPane {
         anchoMaximo(tablaTokens, 5, 70);
         anchoMaximo(tablaTokens, 6, 70);
 
+        // Catálogo: todos los tipos de token, siempre visible (no depende de compilar)
+        for (CatalogoTokens.Entrada e : CatalogoTokens.entradas()) {
+            modeloCatalogo.addRow(new Object[]{e.tipo().codigo(), e.tipo().name(), e.tipo().categoria(), e.patron(),
+                    e.ejemplos(), e.descripcion(), "-"});
+        }
+        JTable tablaCatalogo = new JTable(modeloCatalogo);
+        anchoMaximo(tablaCatalogo, 0, 60);
+        anchoMaximo(tablaCatalogo, 6, 100);
+        tablaCatalogo.getColumnModel().getColumn(1).setPreferredWidth(130);
+        tablaCatalogo.getColumnModel().getColumn(3).setPreferredWidth(260);
+        tablaCatalogo.getColumnModel().getColumn(4).setPreferredWidth(220);
+        tablaCatalogo.getColumnModel().getColumn(5).setPreferredWidth(300);
+        long delLexico = CatalogoTokens.entradas().stream().filter(e -> CatalogoTokens.loGeneraElLexico(e.tipo())).count();
+        JLabel resumen = new JLabel(CatalogoTokens.entradas().size() + " tipos de token: " + delLexico
+                + " los genera el analizador léxico; ERROR_LEXICO y FIN los agrega el sintáctico. "
+                + "La última columna dice cuántas veces salió cada uno al compilar.");
+        resumen.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
+        panelCatalogo.add(resumen, BorderLayout.NORTH);
+        panelCatalogo.add(new JScrollPane(tablaCatalogo), BorderLayout.CENTER);
+
         JTable tablaSimbolos = new JTable(modeloSimbolos);
         anchoMaximo(tablaSimbolos, 0, 50);
-        anchoMaximo(tablaSimbolos, 4, 110);
+        anchoMaximo(tablaSimbolos, 3, 70);
+        anchoMaximo(tablaSimbolos, 6, 110);
+        anchoMaximo(tablaSimbolos, 8, 60);
         tablaSimbolos.setToolTipText("Doble clic para ir a la declaración (o a la primera aparición)");
         tablaSimbolos.addMouseListener(new MouseAdapter() {
             @Override
@@ -126,6 +160,7 @@ public class PanelSalida extends JTabbedPane {
         panelConsola = new JScrollPane(consola);
 
         addTab("Tokens", panelTokens);
+        addTab("Catálogo de tokens", panelCatalogo);
         addTab("Tabla de símbolos", panelSimbolos);
         // addTab("Árbol de derivación", vistaDerivacion);   // oculto: solo se muestra el AST (quitar // para volver a mostrarlo)
         addTab("Árbol abstracto (AST)", vistaAST);
@@ -152,6 +187,7 @@ public class PanelSalida extends JTabbedPane {
 
     public void limpiar() {
         modeloTokens.setRowCount(0);
+        for (int f = 0; f < modeloCatalogo.getRowCount(); f++) modeloCatalogo.setValueAt("-", f, 6);
         modeloSimbolos.setRowCount(0);
         lineasSimbolos.clear();
         modeloErrores.setRowCount(0);
@@ -166,11 +202,21 @@ public class PanelSalida extends JTabbedPane {
                 t.tipo().codigo(), t.tipo().categoria(), t.linea(), t.columna()});
     }
 
+    /** Pone en el catálogo cuántas veces salió cada tipo de token en el programa compilado. */
+    public void contarEnCatalogo(List<Token> tokens) {
+        Map<TipoToken, Integer> veces = new EnumMap<>(TipoToken.class);
+        for (Token t : tokens) veces.merge(t.tipo(), 1, Integer::sum);
+        for (int f = 0; f < modeloCatalogo.getRowCount(); f++) {
+            TipoToken tipo = TipoToken.valueOf((String) modeloCatalogo.getValueAt(f, 1));
+            modeloCatalogo.setValueAt(CatalogoTokens.loGeneraElLexico(tipo) ? veces.getOrDefault(tipo, 0) : "-", f, 6);
+        }
+    }
+
     public void agregarSimbolo(TablaSimbolos.Simbolo s) {
         String declarado = s.linea() > 0 ? "línea " + s.linea() : "-";
         String lineas = s.apariciones().stream().map(String::valueOf).collect(Collectors.joining(", "));
-        modeloSimbolos.addRow(new Object[]{modeloSimbolos.getRowCount() + 1, s.nombre(), s.categoria(), s.tipo(),
-                declarado, lineas});
+        modeloSimbolos.addRow(new Object[]{modeloSimbolos.getRowCount() + 1, s.nombre(), s.token().name(),
+                s.token().codigo(), s.categoria(), s.tipo(), declarado, lineas, s.veces()});
         lineasSimbolos.add(s.linea() > 0 ? s.linea() : s.apariciones().get(0));
     }
 
@@ -198,6 +244,7 @@ public class PanelSalida extends JTabbedPane {
     }
 
     public void mostrarTokens() { setSelectedComponent(panelTokens); }
+    public void mostrarCatalogo() { setSelectedComponent(panelCatalogo); }
     public void mostrarSimbolos() { setSelectedComponent(panelSimbolos); }
     public void mostrarArbol() { setSelectedComponent(vistaAST); }
     public void mostrarErrores() { setSelectedComponent(panelErrores); }
